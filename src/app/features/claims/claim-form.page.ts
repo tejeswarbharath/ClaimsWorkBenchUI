@@ -1,11 +1,442 @@
-import { Component } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
+
+import { extractApiError } from '../../core/models/api.models';
+import { ClaimDetailResponse, ClaimUpsertRequest } from '../../core/models/claim.models';
+import {
+  ClaimFormOptionsResponse,
+  ClaimingAsset,
+  IncidentType,
+  InspectionAuthority,
+  InsuranceTier,
+  MarketCode,
+  SettlementType,
+} from '../../core/models/meta.models';
+import { AuthService } from '../../core/services/auth.service';
+import { ClaimDetailResult, ClaimsApiService } from '../../core/services/claims-api.service';
+import { MetaService } from '../../core/services/meta.service';
+import { NotificationService } from '../../core/services/notification.service';
+import { DEFAULT_CLAIM_FORM_OPTIONS } from './default-claim-options';
 
 @Component({
   selector: 'app-claim-form-page',
-  template: `
-    <div class="p-8 max-w-4xl mx-auto">
-      <h1 class="text-2xl font-bold text-slate-900">Claim Form</h1>
-    </div>
-  `,
+  imports: [ReactiveFormsModule, RouterLink, DatePipe],
+  templateUrl: './claim-form.page.html',
 })
-export class ClaimFormPage {}
+export class ClaimFormPage implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly claimsApi = inject(ClaimsApiService);
+  private readonly metaService = inject(MetaService);
+  private readonly notificationService = inject(NotificationService);
+  protected readonly authService = inject(AuthService);
+
+  readonly claimId = signal<string | null>(null);
+  readonly isEditMode = computed(() => this.claimId() !== null);
+
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+  readonly loadError = signal<string | null>(null);
+  readonly submitError = signal<string | null>(null);
+  readonly submitFieldErrors = signal<string[]>([]);
+  readonly conflictDetected = signal(false);
+
+  readonly loadedClaim = signal<ClaimDetailResponse | null>(null);
+  readonly currentEtag = signal<string | null>(null);
+
+  readonly formOptions = computed<ClaimFormOptionsResponse>(
+    () => this.metaService.options() ?? DEFAULT_CLAIM_FORM_OPTIONS,
+  );
+
+  readonly isReadOnly = computed(() => {
+    const claim = this.loadedClaim();
+    if (!claim) {
+      return false;
+    }
+    if (this.authService.isAdmin()) {
+      return false;
+    }
+    return !claim.editableByCurrentUser || claim.status !== 'SUBMITTED';
+  });
+
+  readonly form = this.fb.group({
+    name: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(150)]),
+    email: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.email,
+      Validators.maxLength(255),
+    ]),
+    contactNumber: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(40)]),
+    addressLine1: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.maxLength(255),
+    ]),
+    addressLine2: this.fb.nonNullable.control('', [Validators.maxLength(255)]),
+    city: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(120)]),
+    pinCode: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(30)]),
+
+    insuranceName: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.maxLength(200),
+    ]),
+    insuranceType: this.fb.nonNullable.control<InsuranceTier>('GOLD_TIER', [Validators.required]),
+    market: this.fb.nonNullable.control<MarketCode>('US', [Validators.required]),
+    currency: this.fb.control<string>({ value: 'USD', disabled: true }),
+
+    claimingAsset: this.fb.nonNullable.control<ClaimingAsset>('CARS', [Validators.required]),
+    incidentType: this.fb.nonNullable.control<IncidentType>('ROAD_ACCIDENT', [
+      Validators.required,
+    ]),
+    incidentInspectionAuthority: this.fb.nonNullable.control<InspectionAuthority>('POLICE', [
+      Validators.required,
+    ]),
+    incidentLocation: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.maxLength(500),
+    ]),
+    settlementType: this.fb.nonNullable.control<SettlementType>('CASHLESS_GARAGE_REPAIR', [
+      Validators.required,
+    ]),
+
+    directorName: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(150)]),
+    directorEmail: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.email,
+      Validators.maxLength(255),
+    ]),
+    claimAdjusterName: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.maxLength(150),
+    ]),
+    claimAdjusterEmail: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.email,
+      Validators.maxLength(255),
+    ]),
+
+    estimatedTotalRepairCosts: this.fb.control<number | null>(null, [
+      Validators.required,
+      Validators.min(0),
+    ]),
+    totalInsuredSum: this.fb.control<number | null>(null, [
+      Validators.required,
+      Validators.min(0),
+    ]),
+
+    partnerRepairCompany: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.maxLength(200),
+    ]),
+    repairContactName: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.maxLength(150),
+    ]),
+    repairContactNumber: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.maxLength(40),
+    ]),
+    repairContactEmail: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.email,
+      Validators.maxLength(255),
+    ]),
+    repairCompanyFullAddress: this.fb.nonNullable.control('', [
+      Validators.required,
+      Validators.maxLength(500),
+    ]),
+  });
+
+  readonly selectedMarketMeta = computed(() => {
+    const code = this.form.controls.market.value;
+    return this.formOptions().markets.find((market) => market.code === code) ?? null;
+  });
+
+  ngOnInit(): void {
+    this.metaService.getFormOptions().subscribe({
+      next: () => {
+        if (!this.isEditMode()) {
+          this.syncCurrencyForMarket(this.form.controls.market.value);
+        }
+      },
+      error: () => {
+        // Fallback options already cover all 6 markets and enum dropdowns
+      },
+    });
+
+    this.form.controls.market.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((marketCode) => {
+        this.syncCurrencyForMarket(marketCode);
+      });
+
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const id = params.get('id');
+      this.claimId.set(id);
+      if (id) {
+        this.fetchClaim(id);
+      } else {
+        this.resetForCreateMode();
+      }
+    });
+  }
+
+  reloadClaim(): void {
+    const id = this.claimId();
+    if (id) {
+      this.fetchClaim(id);
+    }
+  }
+
+  onSubmit(): void {
+    if (this.isReadOnly() || this.saving()) {
+      return;
+    }
+
+    this.submitError.set(null);
+    this.submitFieldErrors.set([]);
+    this.conflictDetected.set(false);
+
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      this.submitError.set('Please fix the highlighted validation errors before saving.');
+      return;
+    }
+
+    const payload = this.buildPayload();
+    this.saving.set(true);
+
+    const existingId = this.claimId();
+    const request$ = existingId
+      ? this.claimsApi.updateClaim(existingId, payload, this.currentEtag())
+      : this.claimsApi.createClaim(payload);
+
+    request$.pipe(finalize(() => this.saving.set(false))).subscribe({
+      next: (result) => {
+        this.applyLoadedResult(result);
+        if (existingId) {
+          this.notificationService.showSuccess('Claim details saved successfully.', 'Claim Updated');
+        } else {
+          this.notificationService.showSuccess(
+            'New claim created in Submitted status.',
+            'Claim Created',
+          );
+          void this.router.navigate(['/claims', result.claim.id]);
+        }
+      },
+      error: (err: unknown) => this.handleSubmitError(err),
+    });
+  }
+
+  fieldError(controlName: keyof typeof this.form.controls): string | null {
+    const control = this.form.controls[controlName];
+    if (!control.invalid || (!control.touched && !control.dirty)) {
+      return null;
+    }
+    const serverError = control.getError('server') as unknown;
+    if (typeof serverError === 'string') {
+      return serverError;
+    }
+    if (control.hasError('required')) {
+      return 'This field is required.';
+    }
+    if (control.hasError('email')) {
+      return 'Enter a valid email address.';
+    }
+    if (control.hasError('min')) {
+      return 'Value must be 0 or greater.';
+    }
+    if (control.hasError('maxlength')) {
+      const maxErr = control.getError('maxlength') as { requiredLength: number };
+      return `Must be at most ${maxErr.requiredLength} characters.`;
+    }
+    return 'Invalid value.';
+  }
+
+  private fetchClaim(id: string): void {
+    this.loading.set(true);
+    this.loadError.set(null);
+    this.submitError.set(null);
+    this.submitFieldErrors.set([]);
+    this.conflictDetected.set(false);
+
+    this.claimsApi
+      .getClaim(id)
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: (result) => this.applyLoadedResult(result),
+        error: (err: unknown) => {
+          const apiError = extractApiError(err);
+          this.loadedClaim.set(null);
+          this.currentEtag.set(null);
+          this.loadError.set(apiError?.message ?? 'Unable to load claim details.');
+        },
+      });
+  }
+
+  private applyLoadedResult(result: ClaimDetailResult): void {
+    const claim = result.claim;
+    this.loadedClaim.set(claim);
+    this.currentEtag.set(result.etag);
+
+    this.form.enable({ emitEvent: false });
+    this.form.patchValue(
+      {
+        name: claim.name,
+        email: claim.email,
+        contactNumber: claim.contactNumber,
+        addressLine1: claim.addressLine1,
+        addressLine2: claim.addressLine2 ?? '',
+        city: claim.city,
+        pinCode: claim.pinCode,
+        insuranceName: claim.insuranceName,
+        insuranceType: claim.insuranceType,
+        market: claim.market,
+        currency: claim.currency,
+        claimingAsset: claim.claimingAsset,
+        incidentType: claim.incidentType,
+        incidentInspectionAuthority: claim.incidentInspectionAuthority,
+        incidentLocation: claim.incidentLocation,
+        settlementType: claim.settlementType,
+        directorName: claim.directorName,
+        directorEmail: claim.directorEmail,
+        claimAdjusterName: claim.claimAdjusterName,
+        claimAdjusterEmail: claim.claimAdjusterEmail,
+        estimatedTotalRepairCosts: claim.estimatedTotalRepairCosts,
+        totalInsuredSum: claim.totalInsuredSum,
+        partnerRepairCompany: claim.partnerRepairCompany,
+        repairContactName: claim.repairContactName,
+        repairContactNumber: claim.repairContactNumber,
+        repairContactEmail: claim.repairContactEmail,
+        repairCompanyFullAddress: claim.repairCompanyFullAddress,
+      },
+      { emitEvent: false },
+    );
+
+    if (this.isReadOnly()) {
+      this.form.disable({ emitEvent: false });
+    } else {
+      this.form.controls.currency.disable({ emitEvent: false });
+    }
+    this.form.markAsPristine();
+  }
+
+  private resetForCreateMode(): void {
+    this.loadedClaim.set(null);
+    this.currentEtag.set(null);
+    this.loadError.set(null);
+    this.submitError.set(null);
+    this.submitFieldErrors.set([]);
+    this.conflictDetected.set(false);
+
+    this.form.enable({ emitEvent: false });
+    this.form.reset(
+      {
+        name: '',
+        email: '',
+        contactNumber: '',
+        addressLine1: '',
+        addressLine2: '',
+        city: '',
+        pinCode: '',
+        insuranceName: '',
+        insuranceType: 'GOLD_TIER',
+        market: 'US',
+        currency: this.metaService.resolveCurrencyForMarket('US'),
+        claimingAsset: 'CARS',
+        incidentType: 'ROAD_ACCIDENT',
+        incidentInspectionAuthority: 'POLICE',
+        incidentLocation: '',
+        settlementType: 'CASHLESS_GARAGE_REPAIR',
+        directorName: '',
+        directorEmail: '',
+        claimAdjusterName: '',
+        claimAdjusterEmail: '',
+        estimatedTotalRepairCosts: null,
+        totalInsuredSum: null,
+        partnerRepairCompany: '',
+        repairContactName: '',
+        repairContactNumber: '',
+        repairContactEmail: '',
+        repairCompanyFullAddress: '',
+      },
+      { emitEvent: false },
+    );
+    this.form.controls.currency.disable({ emitEvent: false });
+    this.form.markAsPristine();
+  }
+
+  private syncCurrencyForMarket(marketCode: MarketCode): void {
+    const resolved = this.metaService.resolveCurrencyForMarket(marketCode);
+    this.form.controls.currency.setValue(resolved, { emitEvent: false });
+  }
+
+  private buildPayload(): ClaimUpsertRequest {
+    const raw = this.form.getRawValue();
+    const resolvedCurrency = this.metaService.resolveCurrencyForMarket(raw.market);
+    const addressLine2 = raw.addressLine2.trim();
+
+    return {
+      name: raw.name.trim(),
+      email: raw.email.trim(),
+      contactNumber: raw.contactNumber.trim(),
+      addressLine1: raw.addressLine1.trim(),
+      addressLine2: addressLine2.length > 0 ? addressLine2 : null,
+      city: raw.city.trim(),
+      pinCode: raw.pinCode.trim(),
+      insuranceName: raw.insuranceName.trim(),
+      insuranceType: raw.insuranceType,
+      market: raw.market,
+      currency: resolvedCurrency,
+      claimingAsset: raw.claimingAsset,
+      incidentType: raw.incidentType,
+      incidentInspectionAuthority: raw.incidentInspectionAuthority,
+      incidentLocation: raw.incidentLocation.trim(),
+      settlementType: raw.settlementType,
+      directorName: raw.directorName.trim(),
+      directorEmail: raw.directorEmail.trim(),
+      claimAdjusterName: raw.claimAdjusterName.trim(),
+      claimAdjusterEmail: raw.claimAdjusterEmail.trim(),
+      estimatedTotalRepairCosts: Number(raw.estimatedTotalRepairCosts ?? 0),
+      totalInsuredSum: Number(raw.totalInsuredSum ?? 0),
+      partnerRepairCompany: raw.partnerRepairCompany.trim(),
+      repairContactName: raw.repairContactName.trim(),
+      repairContactNumber: raw.repairContactNumber.trim(),
+      repairContactEmail: raw.repairContactEmail.trim(),
+      repairCompanyFullAddress: raw.repairCompanyFullAddress.trim(),
+      version: this.loadedClaim()?.version ?? null,
+    };
+  }
+
+  private handleSubmitError(err: unknown): void {
+    const apiError = extractApiError(err);
+    if (!apiError) {
+      this.submitError.set('Unable to save claim. Please try again.');
+      return;
+    }
+
+    this.submitError.set(apiError.message);
+
+    if (apiError.status === 409) {
+      this.conflictDetected.set(true);
+    }
+
+    if (apiError.fieldErrors.length > 0) {
+      this.submitFieldErrors.set(
+        apiError.fieldErrors.map((detail) => `${detail.field}: ${detail.message}`),
+      );
+      for (const detail of apiError.fieldErrors) {
+        const control = this.form.get(detail.field);
+        if (control) {
+          control.setErrors({ server: detail.message });
+          control.markAsTouched();
+        }
+      }
+    }
+  }
+}

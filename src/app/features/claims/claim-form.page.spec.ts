@@ -1,0 +1,301 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
+
+import { StoredAuthSession, UserRole } from '../../core/models/auth.models';
+import { ClaimDetailResponse } from '../../core/models/claim.models';
+import { ClaimStatus, MarketCode } from '../../core/models/meta.models';
+import { AUTH_STORAGE_KEY } from '../../core/services/auth.service';
+import { ClaimFormPage } from './claim-form.page';
+import { DEFAULT_CLAIM_FORM_OPTIONS } from './default-claim-options';
+
+describe('ClaimFormPage', () => {
+  let fixture: ComponentFixture<ClaimFormPage>;
+  let component: ClaimFormPage;
+  let httpMock: HttpTestingController;
+  let router: Router;
+  let paramMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
+
+  const sampleClaim: ClaimDetailResponse = {
+    id: 'claim-101',
+    ownerUserId: 'user-1',
+    name: 'Alice Carter',
+    email: 'alice@example.com',
+    contactNumber: '+447700900123',
+    addressLine1: '10 Fleet Street',
+    addressLine2: 'Suite 4',
+    city: 'London',
+    pinCode: 'EC4Y 1AA',
+    insuranceName: 'ProtectYou Motor Shield',
+    insuranceType: 'PLATINUM_TIER',
+    market: 'UK',
+    currency: 'GBP',
+    claimingAsset: 'CARS',
+    incidentType: 'ROAD_ACCIDENT',
+    incidentInspectionAuthority: 'POLICE',
+    incidentLocation: 'London A40',
+    settlementType: 'CASHLESS_GARAGE_REPAIR',
+    directorName: 'Elena Vance',
+    directorEmail: 'elena@protectyou.insure',
+    claimAdjusterName: 'Samir Patel',
+    claimAdjusterEmail: 'samir@protectyou.insure',
+    estimatedTotalRepairCosts: 3200,
+    totalInsuredSum: 45000,
+    partnerRepairCompany: 'Apex Motors',
+    repairContactName: 'Tom Reed',
+    repairContactNumber: '+447700900456',
+    repairContactEmail: 'tom@apexmotors.co.uk',
+    repairCompanyFullAddress: '22 Garage Lane, London',
+    status: 'SUBMITTED',
+    statusDisplayName: 'Submitted',
+    denialReason: null,
+    rejectionComment: null,
+    editableByCurrentUser: true,
+    version: 0,
+    createdAt: '2026-12-22T10:00:00Z',
+    updatedAt: '2026-12-22T10:00:00Z',
+  };
+
+  function setup(role: UserRole, claimId: string | null = null): void {
+    localStorage.setItem(
+      AUTH_STORAGE_KEY,
+      JSON.stringify({
+        accessToken: 'jwt-token',
+        expiresAtEpochMs: Date.now() + 60_000,
+        user: {
+          id: 'user-1',
+          name: role === 'ADMIN' ? 'Aarav Mehta' : 'Maya Lin',
+          email:
+            role === 'ADMIN' ? 'admin@protectyou.insure' : 'contributor@protectyou.insure',
+          role,
+          roleDisplayName: role === 'ADMIN' ? 'Admin' : 'Contributor',
+          avatarUrl: null,
+        },
+      } satisfies StoredAuthSession),
+    );
+
+    paramMap$ = new BehaviorSubject(convertToParamMap(claimId ? { id: claimId } : {}));
+
+    TestBed.configureTestingModule({
+      imports: [ClaimFormPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: paramMap$.asObservable(),
+          },
+        },
+      ],
+    });
+
+    httpMock = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    fixture = TestBed.createComponent(ClaimFormPage);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/meta/options').flush(DEFAULT_CLAIM_FORM_OPTIONS);
+  }
+
+  afterEach(() => {
+    httpMock.verify();
+    localStorage.clear();
+  });
+
+  function fillValid25Fields(market: MarketCode = 'UK'): void {
+    component.form.patchValue({
+      name: 'Alice Carter',
+      email: 'alice@example.com',
+      contactNumber: '+447700900123',
+      addressLine1: '10 Fleet Street',
+      addressLine2: '   ',
+      city: 'London',
+      pinCode: 'EC4Y 1AA',
+      insuranceName: 'ProtectYou Motor Shield',
+      insuranceType: 'PLATINUM_TIER',
+      market,
+      claimingAsset: 'CARS',
+      incidentType: 'ROAD_ACCIDENT',
+      incidentInspectionAuthority: 'POLICE',
+      incidentLocation: 'London A40',
+      settlementType: 'CASHLESS_GARAGE_REPAIR',
+      directorName: 'Elena Vance',
+      directorEmail: 'elena@protectyou.insure',
+      claimAdjusterName: 'Samir Patel',
+      claimAdjusterEmail: 'samir@protectyou.insure',
+      estimatedTotalRepairCosts: 3200,
+      totalInsuredSum: 45000,
+      partnerRepairCompany: 'Apex Motors',
+      repairContactName: 'Tom Reed',
+      repairContactNumber: '+447700900456',
+      repairContactEmail: 'tom@apexmotors.co.uk',
+      repairCompanyFullAddress: '22 Garage Lane, London',
+    });
+  }
+
+  it('validates all required fields, syncs currency across all 6 markets, and creates a claim', () => {
+    setup('CONTRIBUTOR', null);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    component.onSubmit();
+    fixture.detectChanges();
+
+    expect(component.form.invalid).toBe(true);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="claim-submit-error"]')?.textContent,
+    ).toContain('validation errors');
+    httpMock.expectNone('/api/claims');
+
+    const expectedCurrencies: Record<MarketCode, string> = {
+      US: 'USD',
+      UK: 'GBP',
+      EU: 'EUR',
+      IN: 'INR',
+      SG: 'SGD',
+      AU: 'AUD',
+    };
+    for (const [market, expectedCurrency] of Object.entries(expectedCurrencies) as [
+      MarketCode,
+      string,
+    ][]) {
+      component.form.controls.market.setValue(market);
+      expect(component.form.controls.currency.value).toBe(expectedCurrency);
+    }
+
+    fillValid25Fields('UK');
+    fixture.detectChanges();
+
+    component.onSubmit();
+    const postReq = httpMock.expectOne('/api/claims');
+    expect(postReq.request.method).toBe('POST');
+    expect(postReq.request.body).toMatchObject({
+      name: 'Alice Carter',
+      addressLine2: null,
+      market: 'UK',
+      currency: 'GBP',
+      estimatedTotalRepairCosts: 3200,
+      totalInsuredSum: 45000,
+    });
+    postReq.flush(sampleClaim, { headers: { ETag: '"0"' } });
+    fixture.detectChanges();
+
+    expect(navigateSpy).toHaveBeenCalledWith(['/claims', 'claim-101']);
+  });
+
+  it('maps backend 400 fieldErrors onto form controls', () => {
+    setup('CONTRIBUTOR', null);
+    fillValid25Fields('UK');
+
+    component.onSubmit();
+    const postReq = httpMock.expectOne('/api/claims');
+    postReq.flush(
+      {
+        timestamp: '2026-12-22T12:00:00Z',
+        status: 400,
+        error: 'Bad Request',
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed for one or more fields',
+        path: '/api/claims',
+        fieldErrors: [{ field: 'email', message: 'Valid email is required' }],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    fixture.detectChanges();
+
+    expect(component.fieldError('email')).toBe('Valid email is required');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="claim-submit-error"]')?.textContent,
+    ).toContain('email: Valid email is required');
+  });
+
+  it('loads claim ETag, sends If-Match on PUT, and displays reload prompt on 409 conflict', () => {
+    setup('CONTRIBUTOR', 'claim-101');
+    httpMock.expectOne('/api/claims/claim-101').flush(sampleClaim, { headers: { ETag: '"0"' } });
+    fixture.detectChanges();
+
+    expect(component.currentEtag()).toBe('"0"');
+    expect(component.form.enabled).toBe(true);
+
+    component.form.controls.incidentLocation.setValue('Updated M25 Junction');
+    component.onSubmit();
+
+    const putReq = httpMock.expectOne('/api/claims/claim-101');
+    expect(putReq.request.method).toBe('PUT');
+    expect(putReq.request.headers.get('If-Match')).toBe('"0"');
+    putReq.flush(
+      {
+        timestamp: '2026-12-22T12:00:00Z',
+        status: 409,
+        error: 'Conflict',
+        code: 'CONFLICT',
+        message: 'Claim version mismatch',
+        path: '/api/claims/claim-101',
+        fieldErrors: [],
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    fixture.detectChanges();
+
+    expect(component.conflictDetected()).toBe(true);
+    const conflictBanner = fixture.nativeElement.querySelector(
+      '[data-testid="conflict-banner"]',
+    ) as HTMLElement | null;
+    expect(conflictBanner).not.toBeNull();
+
+    const reloadBtn = fixture.nativeElement.querySelector(
+      '[data-testid="reload-claim-btn"]',
+    ) as HTMLButtonElement;
+    reloadBtn.click();
+
+    httpMock
+      .expectOne('/api/claims/claim-101')
+      .flush({ ...sampleClaim, version: 1, incidentLocation: 'Fresh Location' }, { headers: { ETag: '"1"' } });
+    fixture.detectChanges();
+
+    expect(component.currentEtag()).toBe('"1"');
+    expect(component.conflictDetected()).toBe(false);
+    expect(component.form.controls.incidentLocation.value).toBe('Fresh Location');
+  });
+
+  it('locks all form controls for Contributor outside Submitted status while allowing Admin edits', () => {
+    setup('CONTRIBUTOR', 'claim-101');
+    const nonSubmitted: ClaimDetailResponse = {
+      ...sampleClaim,
+      status: 'PENDING_DIRECTOR_APPROVAL',
+      statusDisplayName: 'Pending Director Approval',
+      editableByCurrentUser: false,
+    };
+    httpMock.expectOne('/api/claims/claim-101').flush(nonSubmitted, { headers: { ETag: '"0"' } });
+    fixture.detectChanges();
+
+    expect(component.isReadOnly()).toBe(true);
+    expect(component.form.disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('[data-testid="readonly-banner"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="submit-claim-btn"]')).toBeNull();
+
+    TestBed.resetTestingModule();
+    setup('ADMIN', 'claim-101');
+    const adminStatus: ClaimStatus = 'PENDING_FINANCE_APPROVAL';
+    httpMock.expectOne('/api/claims/claim-101').flush(
+      {
+        ...sampleClaim,
+        status: adminStatus,
+        statusDisplayName: 'Pending Finance Approval',
+        editableByCurrentUser: true,
+      } satisfies ClaimDetailResponse,
+      { headers: { ETag: '"2"' } },
+    );
+    fixture.detectChanges();
+
+    expect(component.isReadOnly()).toBe(false);
+    expect(component.form.controls.name.enabled).toBe(true);
+    expect(component.form.controls.currency.disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('[data-testid="readonly-banner"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="submit-claim-btn"]')).not.toBeNull();
+  });
+});
