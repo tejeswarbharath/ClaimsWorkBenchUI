@@ -1,13 +1,13 @@
 import { Routes } from '@angular/router';
 
-import { authGuard, guestOnlyGuard } from './core/guards/auth.guards';
-import { AppShellComponent } from './layout/app-shell.component';
+import { authGuard, guestOnlyGuard } from './core/auth/auth.guard';
+import { AppShellComponent } from './core/layout/app-shell.component';
 
 export const routes: Routes = [
   {
     path: 'login',
     canActivate: [guestOnlyGuard],
-    loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage),
+    loadChildren: () => import('./features/auth/auth.routes').then((m) => m.AUTH_ROUTES),
   },
   {
     path: '',
@@ -21,22 +21,17 @@ export const routes: Routes = [
       },
       {
         path: 'dashboard',
-        loadComponent: () =>
-          import('./features/dashboard/dashboard.page').then((m) => m.DashboardPage),
+        loadChildren: () =>
+          import('./features/dashboard/dashboard.routes').then((m) => m.DASHBOARD_ROUTES),
       },
       {
-        path: 'claims/new',
-        loadComponent: () =>
-          import('./features/claims/claim-form.page').then((m) => m.ClaimFormPage),
-      },
-      {
-        path: 'claims/:id',
-        loadComponent: () =>
-          import('./features/claims/claim-form.page').then((m) => m.ClaimFormPage),
+        path: 'claims',
+        loadChildren: () => import('./features/claims/claims.routes').then((m) => m.CLAIMS_ROUTES),
       },
       {
         path: 'profile',
-        loadComponent: () => import('./features/profile/profile.page').then((m) => m.ProfilePage),
+        loadChildren: () =>
+          import('./features/profile/profile.routes').then((m) => m.PROFILE_ROUTES),
       },
     ],
   },

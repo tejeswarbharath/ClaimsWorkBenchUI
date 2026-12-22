@@ -3,7 +3,7 @@ import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/
 import { provideRouter } from '@angular/router';
 
 import { routes } from './app.routes';
-import { jwtAuthInterceptor } from './core/interceptors/jwt-auth.interceptor';
+import { jwtAuthInterceptor } from './core/auth/jwt-auth.interceptor';
 
 export const appConfig: ApplicationConfig = {
   providers: [

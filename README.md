@@ -10,6 +10,36 @@ Angular 21 + Tailwind CSS v4 frontend for the **ProtectYou Insurance Claims Work
 - **Supporting Documents Panel (Phase 4):** `ClaimDocumentsApiService` and `ClaimDocumentsComponent` with drag-and-drop or file picker upload (`pdf`, `png`, `jpg`, `jpeg`, `webp`, `txt`, `csv`, `doc`, `docx`, `xlsx`), `gs://...` storage URI and Cloud Console links, authenticated binary download, inline preview modal for PDFs, images, and text/CSV files, and view-only enforcement for Contributor on Admin claims.
 - **Workflow Review & Audit Timeline Panels (Phase 4):** `ClaimWorkflowApiService`, `ClaimWorkflowPanelComponent` (5-stage stepper, `Submit to Director` requiring >= 1 uploaded document, `Director Approve/Reject`, `Finance Approve/Reject`, mandatory rejection comments, `Denied` banner, partner repair dispatch notice + `Mark Claim Complete`, completion summary, `?action=director-review` / `?action=finance-review` link highlight), and `ClaimAuditTimelineComponent` rendering chronological `ClaimEvent` history.
 
+## Project Structure
+
+```text
+src/
+├── app/
+│   ├── core/
+│   │   ├── auth/          # AuthService, auth.guard.ts, jwt-auth.interceptor.ts
+│   │   ├── http/          # api.config.ts, MetaService, NotificationService
+│   │   ├── layout/        # AppShellComponent
+│   │   └── models/        # Shared API, auth, and metadata interfaces
+│   ├── shared/
+│   │   ├── components/    # Reusable status badge & shared UI widgets
+│   │   ├── directives/    # AutoFocusDirective
+│   │   ├── pipes/         # CurrencyFormatPipe
+│   │   └── utils/         # Currency formatters & claim document validators
+│   ├── features/
+│   │   ├── auth/          # LoginPage + auth.routes.ts
+│   │   ├── claims/        # components/, pages/ (ClaimFormPage), data-access/, models/, claims.routes.ts
+│   │   ├── dashboard/     # components/, pages/ (DashboardPage), data-access/ (DashboardFacade), dashboard.routes.ts
+│   │   └── profile/       # ProfilePage + profile.routes.ts
+│   ├── app.component.ts   # Root shell component
+│   ├── app.config.ts      # Global providers (Router, HttpClient + JWT interceptor)
+│   └── app.routes.ts      # Top-level lazy feature routes
+├── environments/          # environment.ts, environment.development.ts, environment.prod.ts
+├── public/                # Static assets (favicon, Netlify _redirects)
+├── index.html
+├── main.ts
+└── styles.scss            # Global styles and Tailwind CSS v4 entrypoint
+```
+
 ## Running Locally with `ClaimsWorkBenchApi`
 
 1. Start Kafka & Mailpit (`ClaimsWorkBenchApi/`):
