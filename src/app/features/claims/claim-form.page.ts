@@ -7,19 +7,14 @@ import { finalize } from 'rxjs';
 
 import { extractApiError } from '../../core/models/api.models';
 import { ClaimDetailResponse, ClaimUpsertRequest } from '../../core/models/claim.models';
-import {
-  ClaimFormOptionsResponse,
-  ClaimingAsset,
-  IncidentType,
-  InspectionAuthority,
-  InsuranceTier,
-  MarketCode,
-  SettlementType,
-} from '../../core/models/meta.models';
+import { ClaimFormOptionsResponse, ClaimingAsset, IncidentType, InspectionAuthority, InsuranceTier, MarketCode, SettlementType } from '../../core/models/meta.models';
+import { ClaimEventResponse } from '../../core/models/workflow.models';
 import { AuthService } from '../../core/services/auth.service';
+import { ClaimTransitionResult } from '../../core/services/claim-workflow-api.service';
 import { ClaimDetailResult, ClaimsApiService } from '../../core/services/claims-api.service';
 import { MetaService } from '../../core/services/meta.service';
 import { NotificationService } from '../../core/services/notification.service';
+import { ClaimAuditTimelineComponent } from './claim-audit-timeline.component';
 import { ClaimDocumentsPanelComponent } from './claim-documents-panel.component';
 import { ClaimWorkflowPanelComponent } from './claim-workflow-panel.component';
 import { DEFAULT_CLAIM_FORM_OPTIONS } from './default-claim-options';
@@ -32,6 +27,7 @@ import { DEFAULT_CLAIM_FORM_OPTIONS } from './default-claim-options';
     DatePipe,
     ClaimDocumentsPanelComponent,
     ClaimWorkflowPanelComponent,
+    ClaimAuditTimelineComponent,
   ],
   templateUrl: './claim-form.page.html',
 })
@@ -58,6 +54,8 @@ export class ClaimFormPage implements OnInit {
   readonly loadedClaim = signal<ClaimDetailResponse | null>(null);
   readonly currentEtag = signal<string | null>(null);
   readonly highlightedReviewMode = signal<string | null>(null);
+  readonly latestAuditEvent = signal<ClaimEventResponse | null>(null);
+  readonly auditRefreshTrigger = signal(0);
 
   readonly formOptions = computed<ClaimFormOptionsResponse>(
     () => this.metaService.options() ?? DEFAULT_CLAIM_FORM_OPTIONS,
@@ -199,14 +197,16 @@ export class ClaimFormPage implements OnInit {
     });
   }
 
-  onWorkflowUpdated(result: ClaimDetailResult): void {
-    this.applyLoadedResult(result);
+  onWorkflowUpdated(result: ClaimTransitionResult): void {
+    this.conflictDetected.set(false);
+    this.applyLoadedResult({ claim: result.claim, etag: result.etag });
+    this.latestAuditEvent.set(result.event);
   }
 
   reloadClaim(): void {
     const id = this.claimId();
     if (id) {
-      this.fetchClaim(id);
+      this.fetchClaim(id, true);
     }
   }
 
@@ -275,7 +275,7 @@ export class ClaimFormPage implements OnInit {
     return 'Invalid value.';
   }
 
-  private fetchClaim(id: string): void {
+  private fetchClaim(id: string, refreshAuditTimeline = false): void {
     this.loading.set(true);
     this.loadError.set(null);
     this.submitError.set(null);
@@ -286,7 +286,13 @@ export class ClaimFormPage implements OnInit {
       .getClaim(id)
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
-        next: (result) => this.applyLoadedResult(result),
+        next: (result) => {
+          this.latestAuditEvent.set(null);
+          this.applyLoadedResult(result);
+          if (refreshAuditTimeline) {
+            this.auditRefreshTrigger.update((seq) => seq + 1);
+          }
+        },
         error: (err: unknown) => {
           const apiError = extractApiError(err);
           this.loadedClaim.set(null);
@@ -346,6 +352,8 @@ export class ClaimFormPage implements OnInit {
   private resetForCreateMode(): void {
     this.loadedClaim.set(null);
     this.currentEtag.set(null);
+    this.latestAuditEvent.set(null);
+    this.auditRefreshTrigger.set(0);
     this.loadError.set(null);
     this.submitError.set(null);
     this.submitFieldErrors.set([]);

@@ -1,28 +1,16 @@
-import { DatePipe } from '@angular/common';
-import {
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  output,
-  signal,
-  untracked,
-} from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 
 import { extractApiError } from '../../core/models/api.models';
 import { ClaimDetailResponse } from '../../core/models/claim.models';
 import { ClaimStatus } from '../../core/models/meta.models';
+import { WorkflowActionType } from '../../core/models/workflow.models';
 import {
-  ClaimEventResponse,
-  WorkflowActionType,
-  WorkflowRole,
-} from '../../core/models/workflow.models';
-import { ClaimDetailResult } from '../../core/services/claims-api.service';
+  ClaimTransitionResult,
+  ClaimWorkflowApiService,
+} from '../../core/services/claim-workflow-api.service';
 import { NotificationService } from '../../core/services/notification.service';
-import { WorkflowApiService } from '../../core/services/workflow-api.service';
 
 interface WorkflowStageMeta {
   status: ClaimStatus;
@@ -47,38 +35,25 @@ const ACTION_SUCCESS_MESSAGES: Record<WorkflowActionType, string> = {
   MARK_COMPLETE: 'Claim marked Customer Claim Successful and completion email queued.',
 };
 
-const ROLE_LABELS: Record<WorkflowRole, string> = {
-  SUBMITTER: 'Submitter',
-  ADJUSTER: 'Adjuster',
-  DIRECTOR: 'Director',
-  FINANCE: 'Finance',
-  PARTNER_REPAIRER: 'Partner Repairer',
-  ADMIN_OVERRIDE: 'Admin Override',
-  SYSTEM: 'System',
-};
-
 @Component({
   selector: 'app-claim-workflow-panel',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule],
   templateUrl: './claim-workflow-panel.component.html',
 })
 export class ClaimWorkflowPanelComponent {
-  private readonly workflowApi = inject(WorkflowApiService);
+  private readonly workflowApi = inject(ClaimWorkflowApiService);
   private readonly notificationService = inject(NotificationService);
 
   readonly claim = input.required<ClaimDetailResponse>();
   readonly etag = input<string | null>(null);
   readonly highlightedReviewMode = input<string | null>(null);
 
-  readonly workflowUpdated = output<ClaimDetailResult>();
+  readonly workflowUpdated = output<ClaimTransitionResult>();
   readonly conflictDetected = output<void>();
 
-  readonly events = signal<ClaimEventResponse[]>([]);
-  readonly loadingEvents = signal(false);
   readonly submittingAction = signal<WorkflowActionType | null>(null);
   readonly actionComment = signal('');
   readonly actionError = signal<string | null>(null);
-  readonly eventsError = signal<string | null>(null);
 
   readonly stages = PROGRESS_STAGES;
 
@@ -95,30 +70,6 @@ export class ClaimWorkflowPanelComponent {
       (mode === 'finance-review' && status === 'PENDING_FINANCE_APPROVAL')
     );
   });
-
-  private lastLoadedClaimId: string | null = null;
-
-  constructor() {
-    effect(() => {
-      const claimId = this.claim().id;
-      if (!claimId || claimId === this.lastLoadedClaimId) {
-        return;
-      }
-      this.lastLoadedClaimId = claimId;
-      untracked(() => {
-        this.actionComment.set('');
-        this.actionError.set(null);
-        this.loadEvents(claimId);
-      });
-    });
-  }
-
-  refreshEvents(): void {
-    const claimId = this.claim().id;
-    if (claimId) {
-      this.loadEvents(claimId);
-    }
-  }
 
   onCommentChange(value: string): void {
     this.actionComment.set(value);
@@ -146,7 +97,7 @@ export class ClaimWorkflowPanelComponent {
     this.actionError.set(null);
 
     this.workflowApi
-      .executeAction(
+      .transitionClaim(
         currentClaim.id,
         {
           action,
@@ -159,11 +110,7 @@ export class ClaimWorkflowPanelComponent {
       .subscribe({
         next: (result) => {
           this.actionComment.set('');
-          this.events.update((existing) => [...existing, result.response.event]);
-          this.workflowUpdated.emit({
-            claim: result.response.claim,
-            etag: result.etag,
-          });
+          this.workflowUpdated.emit(result);
           this.notificationService.showSuccess(
             ACTION_SUCCESS_MESSAGES[action],
             'Workflow Updated',
@@ -195,25 +142,5 @@ export class ClaimWorkflowPanelComponent {
       return 'current';
     }
     return 'upcoming';
-  }
-
-  roleDisplayName(role: WorkflowRole): string {
-    return ROLE_LABELS[role] ?? role;
-  }
-
-  private loadEvents(claimId: string): void {
-    this.loadingEvents.set(true);
-    this.eventsError.set(null);
-
-    this.workflowApi
-      .listEvents(claimId)
-      .pipe(finalize(() => this.loadingEvents.set(false)))
-      .subscribe({
-        next: (items) => this.events.set(items),
-        error: (err: unknown) => {
-          const apiError = extractApiError(err);
-          this.eventsError.set(apiError?.message ?? 'Unable to load workflow audit timeline.');
-        },
-      });
   }
 }

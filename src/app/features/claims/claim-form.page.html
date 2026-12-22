@@ -683,6 +683,11 @@
         (workflowUpdated)="onWorkflowUpdated($event)"
         (conflictDetected)="conflictDetected.set(true)"
       />
+      <app-claim-audit-timeline
+        [claimId]="claim.id"
+        [refreshTrigger]="auditRefreshTrigger()"
+        [latestEvent]="latestAuditEvent()"
+      />
       <app-claim-documents-panel [claimId]="claim.id" />
     } @else {
       <div

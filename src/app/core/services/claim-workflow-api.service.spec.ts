@@ -3,11 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { ClaimDetailResponse } from '../models/claim.models';
-import { ClaimEventResponse, ClaimWorkflowActionResponse } from '../models/workflow.models';
-import { WorkflowApiService } from './workflow-api.service';
+import { ClaimEventResponse } from '../models/workflow.models';
+import { ClaimTransitionResult, ClaimWorkflowApiService } from './claim-workflow-api.service';
 
-describe('WorkflowApiService', () => {
-  let service: WorkflowApiService;
+describe('ClaimWorkflowApiService', () => {
+  let service: ClaimWorkflowApiService;
   let httpMock: HttpTestingController;
 
   const sampleEvent: ClaimEventResponse = {
@@ -29,7 +29,7 @@ describe('WorkflowApiService', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
-    service = TestBed.inject(WorkflowApiService);
+    service = TestBed.inject(ClaimWorkflowApiService);
     httpMock = TestBed.inject(HttpTestingController);
   });
 
@@ -37,9 +37,9 @@ describe('WorkflowApiService', () => {
     httpMock.verify();
   });
 
-  it('lists chronological audit events for a claim', () => {
+  it('fetches chronological audit events via getEvents', () => {
     let events: ClaimEventResponse[] | undefined;
-    service.listEvents('claim-101').subscribe((res) => (events = res));
+    service.getEvents('claim-101').subscribe((res) => (events = res));
 
     const req = httpMock.expectOne('/api/claims/claim-101/events');
     expect(req.request.method).toBe('GET');
@@ -48,10 +48,10 @@ describe('WorkflowApiService', () => {
     expect(events).toEqual([sampleEvent]);
   });
 
-  it('executes workflow action with If-Match header and extracts updated ETag', () => {
-    let result: { response: ClaimWorkflowActionResponse; etag: string | null } | undefined;
+  it('transitions claim with If-Match header and returns updated ClaimDetailResponse and ETag', () => {
+    let result: ClaimTransitionResult | undefined;
     service
-      .executeAction(
+      .transitionClaim(
         'claim-101',
         { action: 'SUBMIT_TO_DIRECTOR', comment: 'Docs ready', version: 0 },
         '"0"',
@@ -77,7 +77,8 @@ describe('WorkflowApiService', () => {
     );
 
     expect(result?.etag).toBe('"1"');
-    expect(result?.response.claim.status).toBe('PENDING_DIRECTOR_APPROVAL');
-    expect(result?.response.event.id).toBe('evt-1');
+    expect(result?.claim.status).toBe('PENDING_DIRECTOR_APPROVAL');
+    expect(result?.event.id).toBe('evt-1');
+    expect(result?.availableActions).toEqual(['DIRECTOR_APPROVE', 'DIRECTOR_REJECT']);
   });
 });

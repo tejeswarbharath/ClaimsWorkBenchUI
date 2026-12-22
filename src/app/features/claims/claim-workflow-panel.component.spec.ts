@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ClaimDetailResponse } from '../../core/models/claim.models';
 import { ClaimEventResponse } from '../../core/models/workflow.models';
-import { ClaimDetailResult } from '../../core/services/claims-api.service';
+import { ClaimTransitionResult } from '../../core/services/claim-workflow-api.service';
 import { ClaimWorkflowPanelComponent } from './claim-workflow-panel.component';
 
 describe('ClaimWorkflowPanelComponent', () => {
@@ -52,24 +52,23 @@ describe('ClaimWorkflowPanelComponent', () => {
     updatedAt: '2026-12-22T10:00:00Z',
   };
 
-  const initialEvent: ClaimEventResponse = {
-    id: 'evt-0',
+  const sampleEvent: ClaimEventResponse = {
+    id: 'evt-1',
     claimId: 'claim-101',
-    fromStatus: null,
-    fromStatusDisplayName: null,
-    toStatus: 'SUBMITTED',
-    toStatusDisplayName: 'Submitted',
+    fromStatus: 'SUBMITTED',
+    fromStatusDisplayName: 'Submitted',
+    toStatus: 'PENDING_DIRECTOR_APPROVAL',
+    toStatusDisplayName: 'Pending Director Approval',
     actorUserId: 'user-1',
     actorName: 'Maya Lin',
-    workflowRoleActed: 'SUBMITTER',
-    action: 'CLAIM_SUBMITTED',
-    comment: 'Claim submitted',
-    createdAt: '2026-12-22T10:00:00Z',
+    workflowRoleActed: 'ADJUSTER',
+    action: 'SUBMIT_TO_DIRECTOR',
+    comment: 'Verified estimate',
+    createdAt: '2026-12-22T10:05:00Z',
   };
 
   function setup(
     claimOverrides: Partial<ClaimDetailResponse> = {},
-    events: ClaimEventResponse[] = [initialEvent],
     highlightedMode: string | null = null,
   ): void {
     TestBed.configureTestingModule({
@@ -86,23 +85,16 @@ describe('ClaimWorkflowPanelComponent', () => {
     fixture.componentRef.setInput('etag', `"${claim.version}"`);
     fixture.componentRef.setInput('highlightedReviewMode', highlightedMode);
     fixture.detectChanges();
-
-    httpMock.expectOne('/api/claims/claim-101/events').flush(events);
-    fixture.detectChanges();
   }
 
   afterEach(() => {
     httpMock.verify();
   });
 
-  it('loads audit timeline and submits claim to Director with If-Match header', () => {
+  it('submits claim to Director with If-Match header and emits ClaimTransitionResult', () => {
     setup();
-    const updatedResults: ClaimDetailResult[] = [];
-    component.workflowUpdated.subscribe((res) => updatedResults.push(res));
-
-    expect(
-      fixture.nativeElement.querySelector('[data-testid="audit-event-evt-0"]')?.textContent,
-    ).toContain('Maya Lin');
+    const results: ClaimTransitionResult[] = [];
+    component.workflowUpdated.subscribe((res) => results.push(res));
 
     component.actionComment.set('Verified estimate');
     fixture.detectChanges();
@@ -128,34 +120,21 @@ describe('ClaimWorkflowPanelComponent', () => {
       editableByCurrentUser: false,
       version: 1,
     };
-    const nextEvent: ClaimEventResponse = {
-      id: 'evt-1',
-      claimId: 'claim-101',
-      fromStatus: 'SUBMITTED',
-      fromStatusDisplayName: 'Submitted',
-      toStatus: 'PENDING_DIRECTOR_APPROVAL',
-      toStatusDisplayName: 'Pending Director Approval',
-      actorUserId: 'user-1',
-      actorName: 'Maya Lin',
-      workflowRoleActed: 'ADJUSTER',
-      action: 'SUBMIT_TO_DIRECTOR',
-      comment: 'Verified estimate',
-      createdAt: '2026-12-22T10:05:00Z',
-    };
 
     req.flush(
       {
         claim: updatedClaim,
-        event: nextEvent,
+        event: sampleEvent,
         availableActions: ['DIRECTOR_APPROVE', 'DIRECTOR_REJECT'],
       },
       { headers: { ETag: '"1"' } },
     );
     fixture.detectChanges();
 
-    expect(updatedResults).toHaveLength(1);
-    expect(updatedResults[0].etag).toBe('"1"');
-    expect(component.events()).toHaveLength(2);
+    expect(results).toHaveLength(1);
+    expect(results[0].etag).toBe('"1"');
+    expect(results[0].claim.status).toBe('PENDING_DIRECTOR_APPROVAL');
+    expect(results[0].event.id).toBe('evt-1');
     expect(component.actionComment()).toBe('');
   });
 
@@ -166,7 +145,6 @@ describe('ClaimWorkflowPanelComponent', () => {
         statusDisplayName: 'Pending Director Approval',
         version: 1,
       },
-      [initialEvent],
       'director-review',
     );
 
@@ -201,7 +179,7 @@ describe('ClaimWorkflowPanelComponent', () => {
     req.flush({
       claim: deniedClaim,
       event: {
-        ...initialEvent,
+        ...sampleEvent,
         id: 'evt-2',
         fromStatus: 'PENDING_DIRECTOR_APPROVAL',
         fromStatusDisplayName: 'Pending Director Approval',
@@ -225,7 +203,7 @@ describe('ClaimWorkflowPanelComponent', () => {
     ).toContain('Missing police FIR');
   });
 
-  it('shows repair partner details in pending stage, completes claim, and emits 409 conflicts', () => {
+  it('shows repair partner details, completes claim, shows completion summary, and emits 409 conflicts', () => {
     setup({
       status: 'CUSTOMER_CLAIM_PENDING',
       statusDisplayName: 'Customer Claim Pending',
@@ -261,5 +239,16 @@ describe('ClaimWorkflowPanelComponent', () => {
 
     expect(conflicts).toHaveLength(1);
     expect(component.actionError()).toContain('Claim version mismatch');
+
+    fixture.componentRef.setInput('claim', {
+      ...baseClaim,
+      status: 'CUSTOMER_CLAIM_SUCCESSFUL',
+      statusDisplayName: 'Customer Claim Successful',
+      version: 4,
+    });
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="workflow-stage-completed"]')?.textContent,
+    ).toContain('Customer Claim Successful');
   });
 });

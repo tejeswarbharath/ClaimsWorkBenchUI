@@ -1,59 +1,39 @@
-# ClaimsWorkbenchUi
+# ClaimsWorkBenchUI
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.34.
+Angular 21 + Tailwind CSS v4 frontend for the **ProtectYou Insurance Claims Workbench**, backed by `ClaimsWorkBenchApi`.
 
-## Development server
+## Features
 
-To start a local development server, run:
+- **JWT Authentication & ProtectYou Shell:** Login view with Admin (`admin@protectyou.insure`) and Contributor (`contributor@protectyou.insure`) sign-in support, route guards, Bearer token interceptor with unified `401`/`403`/`409` handling, header menu (`Dashboard`, `New Claim`, user dropdown with `User Profile` and `Logout`), and footer credits.
+- **Dashboard & Exposure Metrics:** Open claim counts and liability exposure cards comparing Estimated Repair Costs vs. Total Insured Sum per market currency (`US`/`USD`, `UK`/`GBP`, `EU`/`EUR`, `IN`/`INR`, `SG`/`SGD`, `AU`/`AUD`), plus filterable (`search`, `status`, `market`, `asset`, `adjuster`), sortable, paginated claims table.
+- **25-Field Claim Detail Form:** Full claimant, policy, incident/authority, approval contacts, financial amounts, and partner repairer details with market-to-currency syncing, optimistic locking (`ETag` / `If-Match`), and role-based read-only enforcement (Contributor locked once outside `Submitted`; Admin editable in any status).
+- **Supporting Documents Panel (Phase 4):** Drag-and-drop or file picker upload (`pdf`, `png`, `jpg`, `jpeg`, `webp`, `txt`, `csv`, `doc`, `docx`, `xlsx`), `gs://...` storage URI and Cloud Console links, authenticated binary download, and inline preview modal for PDFs, images, and text/CSV files.
+- **Workflow Review & Audit Timeline Panels (Phase 4):** `ClaimWorkflowApiService`, `ClaimWorkflowPanelComponent` (5-stage stepper, `Submit to Director`, `Director Approve/Reject`, `Finance Approve/Reject`, mandatory rejection comments, `Denied` banner, partner repair dispatch notice + `Mark Claim Complete`, completion summary, `?action=director-review` / `?action=finance-review` link highlight), and `ClaimAuditTimelineComponent` rendering chronological `ClaimEvent` history.
 
-```bash
-ng serve
-```
+## Running Locally with `ClaimsWorkBenchApi`
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+1. Start Kafka & Mailpit (`ClaimsWorkBenchApi/`):
+   ```bash
+   docker compose up -d
+   ```
+2. Start `ClaimsWorkBenchApi` (`ClaimsWorkBenchApi/` with local PostgreSQL running):
+   ```powershell
+   .\mvnw.cmd -pl api-app -am spring-boot:run "-Dspring-boot.run.profiles=local"
+   ```
+3. Start Angular dev server (`ClaimsWorkBenchUI/`):
+   ```bash
+   npm start
+   ```
+   Open `http://localhost:4200/` (requests to `/api/**` are proxied to `http://localhost:8080` via `proxy.conf.json`). Inspect dispatched workflow emails in Mailpit at `http://localhost:8025`.
 
-## Code scaffolding
+## Build & Test Commands
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+Run inside `ClaimsWorkBenchUI/`:
 
 ```bash
-ng test
+# Run full Vitest unit and component test suite once
+npm test -- --watch=false
+
+# Build production bundle (dist/claims-workbench-ui)
+npm run build
 ```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.

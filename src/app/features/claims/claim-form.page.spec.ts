@@ -226,6 +226,9 @@ describe('ClaimFormPage', () => {
       fixture.nativeElement.querySelector('[data-testid="claim-workflow-panel"]'),
     ).not.toBeNull();
     expect(
+      fixture.nativeElement.querySelector('[data-testid="claim-audit-timeline"]'),
+    ).not.toBeNull();
+    expect(
       fixture.nativeElement.querySelector('[data-testid="claim-documents-panel"]'),
     ).not.toBeNull();
 
@@ -266,6 +269,8 @@ describe('ClaimFormPage', () => {
     httpMock
       .expectOne('/api/claims/claim-101')
       .flush({ ...sampleClaim, version: 1, incidentLocation: 'Fresh Location' }, { headers: { ETag: '"1"' } });
+    fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-101/events').flush([]);
     fixture.detectChanges();
 
     expect(component.currentEtag()).toBe('"1"');
@@ -335,7 +340,25 @@ describe('ClaimFormPage', () => {
       editableByCurrentUser: false,
       version: 2,
     };
-    component.onWorkflowUpdated({ claim: deniedClaim, etag: '"2"' });
+    component.onWorkflowUpdated({
+      claim: deniedClaim,
+      event: {
+        id: 'evt-denied',
+        claimId: 'claim-101',
+        fromStatus: 'PENDING_DIRECTOR_APPROVAL',
+        fromStatusDisplayName: 'Pending Director Approval',
+        toStatus: 'DENIED',
+        toStatusDisplayName: 'Denied',
+        actorUserId: 'user-1',
+        actorName: 'Maya Lin',
+        workflowRoleActed: 'DIRECTOR',
+        action: 'DIRECTOR_REJECTED',
+        comment: 'Unverified receipt',
+        createdAt: '2026-12-22T10:15:00Z',
+      },
+      availableActions: [],
+      etag: '"2"',
+    });
     fixture.detectChanges();
 
     expect(component.currentEtag()).toBe('"2"');
@@ -344,5 +367,8 @@ describe('ClaimFormPage', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="claim-denial-banner"]')?.textContent,
     ).toContain('Director rejected the claim: Unverified receipt');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="audit-event-evt-denied"]')?.textContent,
+    ).toContain('Unverified receipt');
   });
 });

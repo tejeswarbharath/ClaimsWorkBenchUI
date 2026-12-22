@@ -5,10 +5,9 @@
 >
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
     <div>
-      <h2 class="text-base font-bold text-slate-900">Claim Review Workflow &amp; Audit Timeline</h2>
+      <h2 class="text-base font-bold text-slate-900">Claim Review Workflow</h2>
       <p class="mt-0.5 text-xs text-slate-500">
-        Advance the claim through Adjuster, Director, Finance, and Partner Repair stages with
-        immutable audit logging.
+        Advance the claim through Adjuster, Director, Finance, and Partner Repair stages.
       </p>
     </div>
 
@@ -95,7 +94,7 @@
             (click)="submitAction('SUBMIT_TO_DIRECTOR')"
             class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-800 disabled:opacity-60 cursor-pointer"
           >
-            {{ submittingAction() === 'SUBMIT_TO_DIRECTOR' ? 'Submitting...' : 'Submit to Director (Adjuster Action)' }}
+            {{ submittingAction() === 'SUBMIT_TO_DIRECTOR' ? 'Submitting...' : 'Submit to Director' }}
           </button>
         </div>
       </div>
@@ -265,7 +264,7 @@
             (click)="submitAction('MARK_COMPLETE')"
             class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
           >
-            {{ submittingAction() === 'MARK_COMPLETE' ? 'Completing...' : 'Mark Customer Claim Complete' }}
+            {{ submittingAction() === 'MARK_COMPLETE' ? 'Completing...' : 'Mark Claim Complete' }}
           </button>
         </div>
       </div>
@@ -295,77 +294,4 @@
       {{ error }}
     </div>
   }
-
-  <!-- Immutable Audit Timeline -->
-  <div class="space-y-3 pt-2 border-t border-slate-200">
-    <div class="flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2">
-        <h3 class="text-sm font-bold text-slate-900">Immutable Audit History</h3>
-        <span
-          data-testid="events-count-badge"
-          class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700"
-        >
-          {{ events().length }}
-        </span>
-      </div>
-      <button
-        type="button"
-        data-testid="refresh-events-btn"
-        [disabled]="loadingEvents()"
-        (click)="refreshEvents()"
-        class="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
-      >
-        {{ loadingEvents() ? 'Loading...' : 'Refresh Log' }}
-      </button>
-    </div>
-
-    @if (eventsError(); as err) {
-      <div
-        role="alert"
-        data-testid="events-error-banner"
-        class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
-      >
-        {{ err }}
-      </div>
-    } @else if (loadingEvents() && events().length === 0) {
-      <div data-testid="events-loading" class="space-y-2 animate-pulse">
-        <div class="h-14 rounded-xl bg-slate-100"></div>
-        <div class="h-14 rounded-xl bg-slate-100"></div>
-      </div>
-    } @else if (events().length === 0) {
-      <p
-        data-testid="events-empty"
-        class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-xs text-slate-600"
-      >
-        No workflow audit events recorded yet.
-      </p>
-    } @else {
-      <ol data-testid="audit-timeline-list" class="space-y-2.5">
-        @for (evt of events(); track evt.id) {
-          <li
-            [attr.data-testid]="'audit-event-' + evt.id"
-            class="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-1.5"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
-                  {{ roleDisplayName(evt.workflowRoleActed) }}
-                </span>
-                <span class="text-xs font-bold text-slate-900">
-                  {{ evt.fromStatusDisplayName ? evt.fromStatusDisplayName + ' \u2192 ' : '' }}{{ evt.toStatusDisplayName }}
-                </span>
-                <span class="font-mono text-[11px] text-slate-500">{{ evt.action }}</span>
-              </div>
-              <span class="text-[11px] text-slate-500">{{ evt.createdAt | date: 'medium' }}</span>
-            </div>
-
-            @if (evt.comment) {
-              <p class="text-xs text-slate-700">{{ evt.comment }}</p>
-            }
-            <p class="text-[11px] text-slate-500">Actor: {{ evt.actorName }}</p>
-          </li>
-        }
-      </ol>
-    }
-  </div>
 </section>

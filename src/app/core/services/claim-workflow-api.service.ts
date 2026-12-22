@@ -3,31 +3,35 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
 import { API_BASE_URL, apiEndpoints } from '../config/api.config';
+import { ClaimDetailResponse } from '../models/claim.models';
 import {
   ClaimEventResponse,
   ClaimWorkflowActionRequest,
   ClaimWorkflowActionResponse,
+  WorkflowActionType,
 } from '../models/workflow.models';
 
-export interface WorkflowActionResult {
-  response: ClaimWorkflowActionResponse;
+export interface ClaimTransitionResult {
+  claim: ClaimDetailResponse;
+  event: ClaimEventResponse;
+  availableActions: WorkflowActionType[];
   etag: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
-export class WorkflowApiService {
+export class ClaimWorkflowApiService {
   private readonly http = inject(HttpClient);
   private readonly endpoints = apiEndpoints(inject(API_BASE_URL));
 
-  listEvents(claimId: string): Observable<ClaimEventResponse[]> {
+  getEvents(claimId: string): Observable<ClaimEventResponse[]> {
     return this.http.get<ClaimEventResponse[]>(this.endpoints.claims.events(claimId));
   }
 
-  executeAction(
+  transitionClaim(
     claimId: string,
     payload: ClaimWorkflowActionRequest,
     ifMatch?: string | null,
-  ): Observable<WorkflowActionResult> {
+  ): Observable<ClaimTransitionResult> {
     const effectiveIfMatch =
       ifMatch?.trim() || (payload.version != null ? `"${payload.version}"` : null);
 
@@ -41,17 +45,21 @@ export class WorkflowApiService {
         headers,
         observe: 'response',
       })
-      .pipe(map((response) => this.toActionResult(response)));
+      .pipe(map((response) => this.toTransitionResult(response)));
   }
 
-  private toActionResult(response: HttpResponse<ClaimWorkflowActionResponse>): WorkflowActionResult {
+  private toTransitionResult(
+    response: HttpResponse<ClaimWorkflowActionResponse>,
+  ): ClaimTransitionResult {
     const body = response.body;
     if (!body) {
       throw new Error('Workflow action response body was empty');
     }
     const headerEtag = response.headers.get('ETag');
     return {
-      response: body,
+      claim: body.claim,
+      event: body.event,
+      availableActions: body.availableActions ?? [],
       etag: headerEtag ?? `"${body.claim.version}"`,
     };
   }
