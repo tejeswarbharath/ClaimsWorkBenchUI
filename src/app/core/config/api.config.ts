@@ -20,6 +20,10 @@ export function apiEndpoints(baseUrl: string) {
       base: `${normalizedBase}/claims`,
       summary: `${normalizedBase}/claims/summary`,
       byId: (id: string) => `${normalizedBase}/claims/${encodeURIComponent(id)}`,
+      documents: (claimId: string) =>
+        `${normalizedBase}/claims/${encodeURIComponent(claimId)}/documents`,
+      documentDownload: (claimId: string, documentId: string, inline = false) =>
+        `${normalizedBase}/claims/${encodeURIComponent(claimId)}/documents/${encodeURIComponent(documentId)}/download?inline=${inline}`,
     },
   } as const;
 }

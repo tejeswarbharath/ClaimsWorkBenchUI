@@ -20,11 +20,12 @@ import { AuthService } from '../../core/services/auth.service';
 import { ClaimDetailResult, ClaimsApiService } from '../../core/services/claims-api.service';
 import { MetaService } from '../../core/services/meta.service';
 import { NotificationService } from '../../core/services/notification.service';
+import { ClaimDocumentsPanelComponent } from './claim-documents-panel.component';
 import { DEFAULT_CLAIM_FORM_OPTIONS } from './default-claim-options';
 
 @Component({
   selector: 'app-claim-form-page',
-  imports: [ReactiveFormsModule, RouterLink, DatePipe],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, ClaimDocumentsPanelComponent],
   templateUrl: './claim-form.page.html',
 })
 export class ClaimFormPage implements OnInit {

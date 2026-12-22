@@ -217,6 +217,12 @@ describe('ClaimFormPage', () => {
     setup('CONTRIBUTOR', 'claim-101');
     httpMock.expectOne('/api/claims/claim-101').flush(sampleClaim, { headers: { ETag: '"0"' } });
     fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-101/documents').flush([]);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="claim-documents-panel"]'),
+    ).not.toBeNull();
 
     expect(component.currentEtag()).toBe('"0"');
     expect(component.form.enabled).toBe(true);
@@ -272,6 +278,8 @@ describe('ClaimFormPage', () => {
     };
     httpMock.expectOne('/api/claims/claim-101').flush(nonSubmitted, { headers: { ETag: '"0"' } });
     fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-101/documents').flush([]);
+    fixture.detectChanges();
 
     expect(component.isReadOnly()).toBe(true);
     expect(component.form.disabled).toBe(true);
@@ -290,6 +298,8 @@ describe('ClaimFormPage', () => {
       } satisfies ClaimDetailResponse,
       { headers: { ETag: '"2"' } },
     );
+    fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-101/documents').flush([]);
     fixture.detectChanges();
 
     expect(component.isReadOnly()).toBe(false);

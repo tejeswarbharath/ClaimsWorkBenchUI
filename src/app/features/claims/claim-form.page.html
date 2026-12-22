@@ -659,5 +659,17 @@
         }
       </div>
     </form>
+
+    @if (isEditMode() && loadedClaim(); as claim) {
+      <app-claim-documents-panel [claimId]="claim.id" />
+    } @else {
+      <div
+        data-testid="documents-create-hint"
+        class="rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 text-xs text-slate-600"
+      >
+        Supporting claim documents (police reports, inspection photos, repair estimates) can be
+        uploaded once the claim is submitted.
+      </div>
+    }
   }
 </div>
