@@ -1,0 +1,186 @@
+<section
+  aria-label="Claims list"
+  class="rounded-2xl bg-white shadow-xs ring-1 ring-slate-200 overflow-hidden"
+>
+  @if (error(); as message) {
+    <div
+      role="alert"
+      data-testid="claims-table-error"
+      class="m-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+    >
+      {{ message }}
+    </div>
+  }
+
+  @if (loading() && !pageData()) {
+    <div data-testid="claims-table-loading" class="p-6 space-y-3 animate-pulse">
+      @for (row of [1, 2, 3, 4]; track row) {
+        <div class="h-12 rounded-lg bg-slate-100"></div>
+      }
+    </div>
+  } @else if (pageData(); as data) {
+    @if (data.content.length === 0) {
+      <div data-testid="claims-table-empty" class="px-6 py-14 text-center space-y-3">
+        <p class="text-base font-semibold text-slate-900">No matching claims found</p>
+        <p class="text-sm text-slate-500">
+          Try adjusting your search or filter criteria, or submit a new claim.
+        </p>
+        <div class="pt-1">
+          <a
+            routerLink="/claims/new"
+            class="inline-flex items-center rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800"
+          >
+            Create New Claim
+          </a>
+        </div>
+      </div>
+    } @else {
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-left">
+          <thead class="bg-slate-50">
+            <tr>
+              <th scope="col" class="px-5 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Claimant
+              </th>
+              <th scope="col" class="px-4 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Policy &amp; Market
+              </th>
+              <th scope="col" class="px-4 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Asset &amp; Incident
+              </th>
+              <th scope="col" class="px-4 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Adjuster
+              </th>
+              <th scope="col" class="px-4 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Repair / Insured
+              </th>
+              <th scope="col" class="px-4 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Status
+              </th>
+              <th scope="col" class="px-4 py-3.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Updated
+              </th>
+              <th scope="col" class="px-5 py-3.5 text-right text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Action
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 bg-white">
+            @for (item of data.content; track item.id) {
+              <tr
+                data-testid="claim-row"
+                (click)="onRowClick(item.id)"
+                class="hover:bg-indigo-50/40 transition-colors cursor-pointer"
+              >
+                <td class="px-5 py-4 align-top">
+                  <p class="text-sm font-semibold text-slate-900">{{ item.claimantName }}</p>
+                  <p class="text-xs text-slate-500">{{ item.claimantEmail }}</p>
+                </td>
+                <td class="px-4 py-4 align-top">
+                  <p class="text-sm font-medium text-slate-900">{{ item.insuranceName }}</p>
+                  <div class="mt-1 flex items-center gap-1.5">
+                    <span
+                      class="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-800"
+                    >
+                      {{ item.market }}
+                    </span>
+                    <span class="text-xs font-medium text-slate-500">{{ item.currency }}</span>
+                  </div>
+                </td>
+                <td class="px-4 py-4 align-top">
+                  <p class="text-sm text-slate-900">{{ assetDisplayName(item.claimingAsset) }}</p>
+                  <p class="text-xs text-slate-500">{{ incidentDisplayName(item.incidentType) }}</p>
+                </td>
+                <td class="px-4 py-4 align-top">
+                  <p class="text-sm text-slate-900">{{ item.claimAdjusterName }}</p>
+                  <p class="text-xs text-slate-500">{{ item.claimAdjusterEmail }}</p>
+                </td>
+                <td class="px-4 py-4 align-top whitespace-nowrap">
+                  <p class="text-sm font-semibold text-amber-900">
+                    {{ formatAmount(item.estimatedTotalRepairCosts, item.currency) }}
+                  </p>
+                  <p class="text-xs text-slate-500">
+                    of {{ formatAmount(item.totalInsuredSum, item.currency) }}
+                  </p>
+                </td>
+                <td class="px-4 py-4 align-top whitespace-nowrap">
+                  <span
+                    data-testid="claim-status-badge"
+                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset"
+                    [class]="statusBadgeClasses(item.status)"
+                  >
+                    {{ item.statusDisplayName }}
+                  </span>
+                </td>
+                <td class="px-4 py-4 align-top whitespace-nowrap text-xs text-slate-500">
+                  {{ item.updatedAt | date: 'mediumDate' }}
+                </td>
+                <td class="px-5 py-4 align-top text-right whitespace-nowrap">
+                  <a
+                    [routerLink]="['/claims', item.id]"
+                    (click)="$event.stopPropagation()"
+                    data-testid="claim-detail-link"
+                    class="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300"
+                  >
+                    Open
+                  </a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+      >
+        <p data-testid="pagination-summary" class="text-xs font-medium text-slate-600">
+          {{ rangeSummary() }}
+          @if (data.totalPages > 0) {
+            <span>&middot; Page {{ data.page + 1 }} of {{ data.totalPages }}</span>
+          }
+        </p>
+
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-1.5">
+            <label for="page-size-select" class="text-xs text-slate-600">Rows</label>
+            <select
+              id="page-size-select"
+              data-testid="page-size-select"
+              [value]="data.size"
+              (change)="onPageSizeSelect($event)"
+              class="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+            >
+              @for (sizeOption of pageSizeOptions; track sizeOption) {
+                <option [value]="sizeOption" [selected]="sizeOption === data.size">
+                  {{ sizeOption }}
+                </option>
+              }
+            </select>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="pagination-prev"
+              [disabled]="data.first || loading()"
+              (click)="goToPreviousPage()"
+              class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              data-testid="pagination-next"
+              [disabled]="data.last || loading()"
+              (click)="goToNextPage()"
+              class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  }
+</section>
