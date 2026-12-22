@@ -15,7 +15,7 @@ import { ClaimDetailResult, ClaimsApiService } from '../../core/services/claims-
 import { MetaService } from '../../core/services/meta.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { ClaimAuditTimelineComponent } from './claim-audit-timeline.component';
-import { ClaimDocumentsPanelComponent } from './claim-documents-panel.component';
+import { ClaimDocumentsComponent } from './claim-documents.component';
 import { ClaimWorkflowPanelComponent } from './claim-workflow-panel.component';
 import { DEFAULT_CLAIM_FORM_OPTIONS } from './default-claim-options';
 
@@ -25,7 +25,7 @@ import { DEFAULT_CLAIM_FORM_OPTIONS } from './default-claim-options';
     ReactiveFormsModule,
     RouterLink,
     DatePipe,
-    ClaimDocumentsPanelComponent,
+    ClaimDocumentsComponent,
     ClaimWorkflowPanelComponent,
     ClaimAuditTimelineComponent,
   ],

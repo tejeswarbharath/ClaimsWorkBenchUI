@@ -6,7 +6,7 @@ import { API_BASE_URL, apiEndpoints } from '../config/api.config';
 import { ClaimDocumentDto } from '../models/document.models';
 
 @Injectable({ providedIn: 'root' })
-export class DocumentsApiService {
+export class ClaimDocumentsApiService {
   private readonly http = inject(HttpClient);
   private readonly endpoints = apiEndpoints(inject(API_BASE_URL));
 
@@ -20,11 +20,7 @@ export class DocumentsApiService {
     return this.http.post<ClaimDocumentDto>(this.endpoints.claims.documents(claimId), formData);
   }
 
-  downloadDocumentBlob(
-    claimId: string,
-    documentId: string,
-    inline = false,
-  ): Observable<Blob> {
+  downloadDocument(claimId: string, documentId: string, inline = false): Observable<Blob> {
     return this.http.get(this.endpoints.claims.documentDownload(claimId, documentId, inline), {
       responseType: 'blob',
     });

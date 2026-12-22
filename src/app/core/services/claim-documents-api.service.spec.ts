@@ -3,10 +3,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { ClaimDocumentDto } from '../models/document.models';
-import { DocumentsApiService } from './documents-api.service';
+import { ClaimDocumentsApiService } from './claim-documents-api.service';
 
-describe('DocumentsApiService', () => {
-  let service: DocumentsApiService;
+describe('ClaimDocumentsApiService', () => {
+  let service: ClaimDocumentsApiService;
   let httpMock: HttpTestingController;
 
   const sampleDoc: ClaimDocumentDto = {
@@ -16,7 +16,8 @@ describe('DocumentsApiService', () => {
     contentType: 'application/pdf',
     sizeBytes: 2048,
     storageUri: 'gs://protectyou-claims-documents/claims/claim-101/doc-1-police-report.pdf',
-    consoleUrl: 'https://console.cloud.google.com/storage/browser/protectyou-claims-documents',
+    consoleUrl:
+      'https://console.cloud.google.com/storage/browser/_details/protectyou-claims-documents/claims/claim-101/doc-1-police-report.pdf',
     uploadedByUserId: 'user-1',
     uploadedByName: 'Maya Lin',
     uploadedAt: '2026-12-22T12:00:00Z',
@@ -26,7 +27,7 @@ describe('DocumentsApiService', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
-    service = TestBed.inject(DocumentsApiService);
+    service = TestBed.inject(ClaimDocumentsApiService);
     httpMock = TestBed.inject(HttpTestingController);
   });
 
@@ -61,7 +62,7 @@ describe('DocumentsApiService', () => {
 
   it('downloads document binary blob with inline parameter', () => {
     let blob: Blob | undefined;
-    service.downloadDocumentBlob('claim-101', 'doc-1', true).subscribe((data) => (blob = data));
+    service.downloadDocument('claim-101', 'doc-1', true).subscribe((data) => (blob = data));
 
     const req = httpMock.expectOne('/api/claims/claim-101/documents/doc-1/download?inline=true');
     expect(req.request.method).toBe('GET');

@@ -3,11 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ClaimDocumentDto } from '../../core/models/document.models';
-import { ClaimDocumentsPanelComponent } from './claim-documents-panel.component';
+import { ClaimDocumentsComponent } from './claim-documents.component';
 
-describe('ClaimDocumentsPanelComponent', () => {
-  let fixture: ComponentFixture<ClaimDocumentsPanelComponent>;
-  let component: ClaimDocumentsPanelComponent;
+describe('ClaimDocumentsComponent', () => {
+  let fixture: ComponentFixture<ClaimDocumentsComponent>;
+  let component: ClaimDocumentsComponent;
   let httpMock: HttpTestingController;
 
   const sampleDoc: ClaimDocumentDto = {
@@ -17,7 +17,8 @@ describe('ClaimDocumentsPanelComponent', () => {
     contentType: 'application/pdf',
     sizeBytes: 15360,
     storageUri: 'gs://protectyou-claims-documents/claims/claim-101/doc-1-police-report.pdf',
-    consoleUrl: 'https://console.cloud.google.com/storage/browser/protectyou-claims-documents',
+    consoleUrl:
+      'https://console.cloud.google.com/storage/browser/_details/protectyou-claims-documents/claims/claim-101/doc-1-police-report.pdf',
     uploadedByUserId: 'user-1',
     uploadedByName: 'Maya Lin',
     uploadedAt: '2026-12-22T12:00:00Z',
@@ -25,12 +26,12 @@ describe('ClaimDocumentsPanelComponent', () => {
 
   function setup(initialDocs: ClaimDocumentDto[] = []): void {
     TestBed.configureTestingModule({
-      imports: [ClaimDocumentsPanelComponent],
+      imports: [ClaimDocumentsComponent],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
 
     httpMock = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(ClaimDocumentsPanelComponent);
+    fixture = TestBed.createComponent(ClaimDocumentsComponent);
     component = fixture.componentInstance;
     fixture.componentRef.setInput('claimId', 'claim-101');
     fixture.detectChanges();
@@ -85,14 +86,19 @@ describe('ClaimDocumentsPanelComponent', () => {
     ).toContain('repair-invoice.pdf');
   });
 
-  it('rejects empty or oversized files before invoking API', () => {
+  it('rejects empty, oversized, or unsupported file types before invoking API', () => {
     setup([]);
 
     const emptyFile = new File([], 'empty.pdf', { type: 'application/pdf' });
     component.uploadFile(emptyFile);
     fixture.detectChanges();
-
     expect(component.errorMessage()).toContain('empty');
+
+    const exeFile = new File(['MZ'], 'bad.exe', { type: 'application/octet-stream' });
+    component.uploadFile(exeFile);
+    fixture.detectChanges();
+    expect(component.errorMessage()).toContain('Unsupported file type');
+
     httpMock.expectNone('/api/claims/claim-101/documents');
   });
 

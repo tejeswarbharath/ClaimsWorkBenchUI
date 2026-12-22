@@ -13,10 +13,33 @@ import { finalize } from 'rxjs';
 
 import { extractApiError } from '../../core/models/api.models';
 import { ClaimDocumentDto } from '../../core/models/document.models';
-import { DocumentsApiService } from '../../core/services/documents-api.service';
+import { ClaimDocumentsApiService } from '../../core/services/claim-documents-api.service';
 import { NotificationService } from '../../core/services/notification.service';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'text/plain',
+  'text/csv',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]);
+const ALLOWED_EXTENSIONS = new Set([
+  'pdf',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'txt',
+  'csv',
+  'doc',
+  'docx',
+  'xlsx',
+]);
 const PREVIEWABLE_TYPES = new Set([
   'application/pdf',
   'image/png',
@@ -35,12 +58,12 @@ export interface DocumentPreviewState {
 }
 
 @Component({
-  selector: 'app-claim-documents-panel',
+  selector: 'app-claim-documents',
   imports: [DatePipe],
-  templateUrl: './claim-documents-panel.component.html',
+  templateUrl: './claim-documents.component.html',
 })
-export class ClaimDocumentsPanelComponent {
-  private readonly documentsApi = inject(DocumentsApiService);
+export class ClaimDocumentsComponent {
+  private readonly documentsApi = inject(ClaimDocumentsApiService);
   private readonly notificationService = inject(NotificationService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
@@ -122,6 +145,12 @@ export class ClaimDocumentsPanelComponent {
       this.errorMessage.set('File exceeds the 10 MB maximum upload limit.');
       return;
     }
+    if (!this.isAllowedFileType(file)) {
+      this.errorMessage.set(
+        'Unsupported file type. Allowed formats: PDF, PNG, JPG, WEBP, TXT, CSV, DOC/DOCX, XLSX.',
+      );
+      return;
+    }
 
     this.uploading.set(true);
     this.errorMessage.set(null);
@@ -132,9 +161,12 @@ export class ClaimDocumentsPanelComponent {
       .subscribe({
         next: (uploaded) => {
           this.documents.update((existing) => [uploaded, ...existing]);
-          this.notificationService.showSuccess(`Uploaded "${uploaded.fileName}".`, 'Document Uploaded');
+          this.notificationService.showSuccess(
+            `Uploaded "${uploaded.fileName}".`,
+            'Document Uploaded',
+          );
         },
-        error: (err) => {
+        error: (err: unknown) => {
           const apiError = extractApiError(err);
           const msg = apiError?.message ?? 'Failed to upload document.';
           this.errorMessage.set(msg);
@@ -151,7 +183,7 @@ export class ClaimDocumentsPanelComponent {
     this.errorMessage.set(null);
 
     this.documentsApi
-      .downloadDocumentBlob(this.claimId(), doc.id, false)
+      .downloadDocument(this.claimId(), doc.id, false)
       .pipe(finalize(() => this.busyDocumentId.set(null)))
       .subscribe({
         next: (blob) => {
@@ -181,7 +213,7 @@ export class ClaimDocumentsPanelComponent {
     this.errorMessage.set(null);
 
     this.documentsApi
-      .downloadDocumentBlob(this.claimId(), doc.id, true)
+      .downloadDocument(this.claimId(), doc.id, true)
       .pipe(finalize(() => this.busyDocumentId.set(null)))
       .subscribe({
         next: (blob) => {
@@ -268,6 +300,19 @@ export class ClaimDocumentsPanelComponent {
     return `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`;
   }
 
+  private isAllowedFileType(file: File): boolean {
+    const type = file.type.trim().toLowerCase();
+    if (type && ALLOWED_MIME_TYPES.has(type)) {
+      return true;
+    }
+    const dotIndex = file.name.lastIndexOf('.');
+    if (dotIndex < 0 || dotIndex === file.name.length - 1) {
+      return false;
+    }
+    const ext = file.name.substring(dotIndex + 1).toLowerCase();
+    return ALLOWED_EXTENSIONS.has(ext);
+  }
+
   private loadDocuments(claimId: string): void {
     this.loading.set(true);
     this.errorMessage.set(null);
@@ -277,7 +322,7 @@ export class ClaimDocumentsPanelComponent {
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: (docs) => this.documents.set(docs),
-        error: (err) => {
+        error: (err: unknown) => {
           const apiError = extractApiError(err);
           this.errorMessage.set(apiError?.message ?? 'Unable to load claim documents.');
         },

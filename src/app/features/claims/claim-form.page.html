@@ -688,7 +688,7 @@
         [refreshTrigger]="auditRefreshTrigger()"
         [latestEvent]="latestAuditEvent()"
       />
-      <app-claim-documents-panel [claimId]="claim.id" />
+      <app-claim-documents [claimId]="claim.id" />
     } @else {
       <div
         data-testid="documents-create-hint"
