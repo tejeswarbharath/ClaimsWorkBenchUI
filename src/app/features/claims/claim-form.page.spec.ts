@@ -278,6 +278,62 @@ describe('ClaimFormPage', () => {
     expect(component.form.controls.incidentLocation.value).toBe('Fresh Location');
   });
 
+  it('displays 412 Precondition Failed reload prompt from workflow panel and refreshes claim + timeline', () => {
+    setup('CONTRIBUTOR', 'claim-101');
+    httpMock.expectOne('/api/claims/claim-101').flush(sampleClaim, { headers: { ETag: '"0"' } });
+    fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-101/events').flush([]);
+    httpMock.expectOne('/api/claims/claim-101/documents').flush([]);
+    fixture.detectChanges();
+
+    const submitWorkflowBtn = fixture.nativeElement.querySelector(
+      '[data-testid="submit-to-director-btn"]',
+    ) as HTMLButtonElement;
+    submitWorkflowBtn.click();
+
+    httpMock.expectOne('/api/claims/claim-101/workflow/actions').flush(
+      {
+        timestamp: '2026-12-22T12:00:00Z',
+        status: 412,
+        error: 'Precondition Failed',
+        code: 'PRECONDITION_FAILED',
+        message: 'If-Match header failed precondition',
+        path: '/api/claims/claim-101/workflow/actions',
+        fieldErrors: [],
+      },
+      { status: 412, statusText: 'Precondition Failed' },
+    );
+    fixture.detectChanges();
+
+    expect(component.conflictStatus()).toBe(412);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="conflict-banner"]')?.textContent,
+    ).toContain('Precondition Failed (412)');
+
+    const wfReloadBtn = fixture.nativeElement.querySelector(
+      '[data-testid="workflow-reload-claim-btn"]',
+    ) as HTMLButtonElement;
+    wfReloadBtn.click();
+
+    httpMock.expectOne('/api/claims/claim-101').flush(
+      {
+        ...sampleClaim,
+        status: 'PENDING_DIRECTOR_APPROVAL',
+        statusDisplayName: 'Pending Director Approval',
+        editableByCurrentUser: false,
+        version: 1,
+      },
+      { headers: { ETag: '"1"' } },
+    );
+    fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-101/events').flush([]);
+    fixture.detectChanges();
+
+    expect(component.conflictDetected()).toBe(false);
+    expect(component.currentEtag()).toBe('"1"');
+    expect(component.isReadOnly()).toBe(true);
+  });
+
   it('locks all form controls for Contributor outside Submitted status while allowing Admin edits', () => {
     setup('CONTRIBUTOR', 'claim-101');
     const nonSubmitted: ClaimDetailResponse = {

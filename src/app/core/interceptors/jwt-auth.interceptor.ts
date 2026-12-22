@@ -43,10 +43,11 @@ export const jwtAuthInterceptor: HttpInterceptorFn = (req, next) => {
             apiError?.message ?? 'You do not have permission to perform this action.',
             'Access Denied',
           );
-        } else if (error.status === 409) {
+        } else if (error.status === 409 || error.status === 412) {
           notificationService.showWarning(
-            apiError?.message ?? 'This record was modified elsewhere. Reload and try again.',
-            'Version Conflict',
+            apiError?.message ??
+              'This record was modified elsewhere. Reload the latest version and try again.',
+            error.status === 412 ? 'Precondition Failed (412)' : 'Version Conflict (409)',
           );
         }
       }

@@ -125,7 +125,7 @@ describe('jwtAuthInterceptor', () => {
     expect(notificationService.notifications()[0].kind).toBe('error');
   });
 
-  it('publishes error/warning notifications on 403 and 409 API responses', () => {
+  it('publishes error/warning notifications on 403, 409, and 412 API responses', () => {
     http.put('/api/claims/123', {}).subscribe({ error: () => {} });
     httpMock.expectOne('/api/claims/123').flush(
       {
@@ -154,11 +154,28 @@ describe('jwtAuthInterceptor', () => {
       { status: 409, statusText: 'Conflict' },
     );
 
+    http.put('/api/claims/789', {}).subscribe({ error: () => {} });
+    httpMock.expectOne('/api/claims/789').flush(
+      {
+        timestamp: '2026-12-22T12:00:00Z',
+        status: 412,
+        error: 'Precondition Failed',
+        code: 'PRECONDITION_FAILED',
+        message: 'ETag precondition failed',
+        path: '/api/claims/789',
+        fieldErrors: [],
+      },
+      { status: 412, statusText: 'Precondition Failed' },
+    );
+
     const notices = notificationService.notifications();
-    expect(notices).toHaveLength(2);
+    expect(notices).toHaveLength(3);
     expect(notices[0].kind).toBe('error');
     expect(notices[0].message).toContain('SUBMITTED');
     expect(notices[1].kind).toBe('warning');
     expect(notices[1].message).toContain('version mismatch');
+    expect(notices[2].kind).toBe('warning');
+    expect(notices[2].title).toContain('412');
+    expect(notices[2].message).toContain('precondition failed');
   });
 });

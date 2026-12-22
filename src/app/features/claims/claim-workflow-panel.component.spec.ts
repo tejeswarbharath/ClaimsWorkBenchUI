@@ -203,7 +203,7 @@ describe('ClaimWorkflowPanelComponent', () => {
     ).toContain('Missing police FIR');
   });
 
-  it('shows repair partner details, completes claim, shows completion summary, and emits 409 conflicts', () => {
+  it('shows repair partner details, completes claim, shows completion summary, and handles 409/412 reload', () => {
     setup({
       status: 'CUSTOMER_CLAIM_PENDING',
       statusDisplayName: 'Customer Claim Pending',
@@ -211,7 +211,11 @@ describe('ClaimWorkflowPanelComponent', () => {
     });
 
     const conflicts: number[] = [];
-    component.conflictDetected.subscribe(() => conflicts.push(1));
+    let reloadCount = 0;
+    component.conflictDetected.subscribe((code) => conflicts.push(code));
+    component.reloadRequested.subscribe(() => {
+      reloadCount++;
+    });
 
     expect(
       fixture.nativeElement.querySelector('[data-testid="workflow-stage-repair-pending"]')?.textContent,
@@ -237,8 +241,39 @@ describe('ClaimWorkflowPanelComponent', () => {
     );
     fixture.detectChanges();
 
-    expect(conflicts).toHaveLength(1);
+    expect(conflicts).toEqual([409]);
     expect(component.actionError()).toContain('Claim version mismatch');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="workflow-conflict-banner"]')?.textContent,
+    ).toContain('Version Conflict (409)');
+
+    completeBtn.click();
+    const preconditionReq = httpMock.expectOne('/api/claims/claim-101/workflow/actions');
+    preconditionReq.flush(
+      {
+        timestamp: '2026-12-22T12:00:01Z',
+        status: 412,
+        error: 'Precondition Failed',
+        code: 'PRECONDITION_FAILED',
+        message: 'If-Match ETag failed precondition',
+        path: '/api/claims/claim-101/workflow/actions',
+        fieldErrors: [],
+      },
+      { status: 412, statusText: 'Precondition Failed' },
+    );
+    fixture.detectChanges();
+
+    expect(conflicts).toEqual([409, 412]);
+    const banner = fixture.nativeElement.querySelector(
+      '[data-testid="workflow-conflict-banner"]',
+    ) as HTMLElement;
+    expect(banner.textContent).toContain('Precondition Failed (412)');
+
+    const reloadBtn = fixture.nativeElement.querySelector(
+      '[data-testid="workflow-reload-claim-btn"]',
+    ) as HTMLButtonElement;
+    reloadBtn.click();
+    expect(reloadCount).toBe(1);
 
     fixture.componentRef.setInput('claim', {
       ...baseClaim,
@@ -246,7 +281,11 @@ describe('ClaimWorkflowPanelComponent', () => {
       statusDisplayName: 'Customer Claim Successful',
       version: 4,
     });
+    fixture.componentRef.setInput('etag', '"4"');
     fixture.detectChanges();
+
+    expect(component.staleConflictStatus()).toBeNull();
+    expect(component.actionError()).toBeNull();
     expect(
       fixture.nativeElement.querySelector('[data-testid="workflow-stage-completed"]')?.textContent,
     ).toContain('Customer Claim Successful');

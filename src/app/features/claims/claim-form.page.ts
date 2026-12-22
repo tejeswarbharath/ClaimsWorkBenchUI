@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -49,7 +50,8 @@ export class ClaimFormPage implements OnInit {
   readonly loadError = signal<string | null>(null);
   readonly submitError = signal<string | null>(null);
   readonly submitFieldErrors = signal<string[]>([]);
-  readonly conflictDetected = signal(false);
+  readonly conflictStatus = signal<409 | 412 | null>(null);
+  readonly conflictDetected = computed(() => this.conflictStatus() !== null);
 
   readonly loadedClaim = signal<ClaimDetailResponse | null>(null);
   readonly currentEtag = signal<string | null>(null);
@@ -198,9 +200,13 @@ export class ClaimFormPage implements OnInit {
   }
 
   onWorkflowUpdated(result: ClaimTransitionResult): void {
-    this.conflictDetected.set(false);
+    this.conflictStatus.set(null);
     this.applyLoadedResult({ claim: result.claim, etag: result.etag });
     this.latestAuditEvent.set(result.event);
+  }
+
+  onConflictDetected(status: 409 | 412): void {
+    this.conflictStatus.set(status);
   }
 
   reloadClaim(): void {
@@ -217,7 +223,7 @@ export class ClaimFormPage implements OnInit {
 
     this.submitError.set(null);
     this.submitFieldErrors.set([]);
-    this.conflictDetected.set(false);
+    this.conflictStatus.set(null);
 
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -280,7 +286,7 @@ export class ClaimFormPage implements OnInit {
     this.loadError.set(null);
     this.submitError.set(null);
     this.submitFieldErrors.set([]);
-    this.conflictDetected.set(false);
+    this.conflictStatus.set(null);
 
     this.claimsApi
       .getClaim(id)
@@ -291,6 +297,10 @@ export class ClaimFormPage implements OnInit {
           this.applyLoadedResult(result);
           if (refreshAuditTimeline) {
             this.auditRefreshTrigger.update((seq) => seq + 1);
+            this.notificationService.showInfo(
+              `Loaded latest claim (v${result.claim.version}) and refreshed audit timeline.`,
+              'Claim Reloaded',
+            );
           }
         },
         error: (err: unknown) => {
@@ -357,7 +367,7 @@ export class ClaimFormPage implements OnInit {
     this.loadError.set(null);
     this.submitError.set(null);
     this.submitFieldErrors.set([]);
-    this.conflictDetected.set(false);
+    this.conflictStatus.set(null);
 
     this.form.enable({ emitEvent: false });
     this.form.reset(
@@ -440,16 +450,22 @@ export class ClaimFormPage implements OnInit {
 
   private handleSubmitError(err: unknown): void {
     const apiError = extractApiError(err);
+    const statusCode = apiError?.status ?? (err instanceof HttpErrorResponse ? err.status : null);
+
+    if (statusCode === 409 || statusCode === 412) {
+      this.conflictStatus.set(statusCode);
+      this.submitError.set(
+        apiError?.message ?? 'Stale ETag detected. Reload the latest claim before saving.',
+      );
+      return;
+    }
+
     if (!apiError) {
       this.submitError.set('Unable to save claim. Please try again.');
       return;
     }
 
     this.submitError.set(apiError.message);
-
-    if (apiError.status === 409) {
-      this.conflictDetected.set(true);
-    }
 
     if (apiError.fieldErrors.length > 0) {
       this.submitFieldErrors.set(

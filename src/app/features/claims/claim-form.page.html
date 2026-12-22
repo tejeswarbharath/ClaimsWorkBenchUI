@@ -105,10 +105,12 @@
         class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
       >
         <div>
-          <p class="font-semibold">Version Conflict (409)</p>
+          <p class="font-semibold">
+            {{ conflictStatus() === 412 ? 'Precondition Failed (412)' : 'Version Conflict (409)' }}
+          </p>
           <p class="text-xs text-amber-900">
-            This claim was updated elsewhere since you opened it. Reload the latest version before
-            saving your changes.
+            This claim was updated elsewhere since you opened it. Reload the latest version, ETag,
+            and audit timeline before saving your changes.
           </p>
         </div>
         <button
@@ -681,7 +683,8 @@
         [etag]="currentEtag()"
         [highlightedReviewMode]="highlightedReviewMode()"
         (workflowUpdated)="onWorkflowUpdated($event)"
-        (conflictDetected)="conflictDetected.set(true)"
+        (conflictDetected)="onConflictDetected($event)"
+        (reloadRequested)="reloadClaim()"
       />
       <app-claim-audit-timeline
         [claimId]="claim.id"

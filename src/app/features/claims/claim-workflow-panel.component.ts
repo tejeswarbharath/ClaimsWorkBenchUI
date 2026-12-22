@@ -1,4 +1,5 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 
@@ -49,11 +50,23 @@ export class ClaimWorkflowPanelComponent {
   readonly highlightedReviewMode = input<string | null>(null);
 
   readonly workflowUpdated = output<ClaimTransitionResult>();
-  readonly conflictDetected = output<void>();
+  readonly conflictDetected = output<409 | 412>();
+  readonly reloadRequested = output<void>();
 
   readonly submittingAction = signal<WorkflowActionType | null>(null);
   readonly actionComment = signal('');
   readonly actionError = signal<string | null>(null);
+  readonly staleConflictStatus = signal<409 | 412 | null>(null);
+
+  constructor() {
+    effect(() => {
+      // Clear stale conflict/error state whenever parent refreshes claim version or status
+      this.claim();
+      this.etag();
+      this.staleConflictStatus.set(null);
+      this.actionError.set(null);
+    });
+  }
 
   readonly stages = PROGRESS_STAGES;
 
@@ -110,6 +123,8 @@ export class ClaimWorkflowPanelComponent {
       .subscribe({
         next: (result) => {
           this.actionComment.set('');
+          this.staleConflictStatus.set(null);
+          this.actionError.set(null);
           this.workflowUpdated.emit(result);
           this.notificationService.showSuccess(
             ACTION_SUCCESS_MESSAGES[action],
@@ -118,15 +133,27 @@ export class ClaimWorkflowPanelComponent {
         },
         error: (err: unknown) => {
           const apiError = extractApiError(err);
+          const statusCode = apiError?.status ?? (err instanceof HttpErrorResponse ? err.status : null);
           const message = apiError?.message ?? 'Failed to execute workflow action.';
           this.actionError.set(message);
-          this.notificationService.showError(message, 'Workflow Action Failed');
 
-          if (apiError?.status === 409) {
-            this.conflictDetected.emit();
+          if (statusCode === 409 || statusCode === 412) {
+            this.staleConflictStatus.set(statusCode);
+            this.conflictDetected.emit(statusCode);
+            this.notificationService.showWarning(
+              message,
+              statusCode === 412 ? 'Precondition Failed (412)' : 'Version Conflict (409)',
+            );
+            return;
           }
+
+          this.notificationService.showError(message, 'Workflow Action Failed');
         },
       });
+  }
+
+  requestReload(): void {
+    this.reloadRequested.emit();
   }
 
   stageState(stageIndex: number): 'completed' | 'current' | 'upcoming' {
