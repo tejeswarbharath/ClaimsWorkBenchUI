@@ -83,6 +83,21 @@
       </div>
     }
 
+    @if (loadedClaim(); as claim) {
+      @if (claim.status === 'DENIED' && claim.denialReason) {
+        <div
+          role="status"
+          data-testid="claim-denial-banner"
+          class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950 space-y-1"
+        >
+          <p class="font-semibold">{{ claim.denialReason }}</p>
+          @if (claim.rejectionComment) {
+            <p class="text-xs text-rose-800">Rejection Note: {{ claim.rejectionComment }}</p>
+          }
+        </div>
+      }
+    }
+
     @if (conflictDetected()) {
       <div
         role="alert"
@@ -661,6 +676,13 @@
     </form>
 
     @if (isEditMode() && loadedClaim(); as claim) {
+      <app-claim-workflow-panel
+        [claim]="claim"
+        [etag]="currentEtag()"
+        [highlightedReviewMode]="highlightedReviewMode()"
+        (workflowUpdated)="onWorkflowUpdated($event)"
+        (conflictDetected)="conflictDetected.set(true)"
+      />
       <app-claim-documents-panel [claimId]="claim.id" />
     } @else {
       <div

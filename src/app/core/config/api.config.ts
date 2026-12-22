@@ -24,6 +24,10 @@ export function apiEndpoints(baseUrl: string) {
         `${normalizedBase}/claims/${encodeURIComponent(claimId)}/documents`,
       documentDownload: (claimId: string, documentId: string, inline = false) =>
         `${normalizedBase}/claims/${encodeURIComponent(claimId)}/documents/${encodeURIComponent(documentId)}/download?inline=${inline}`,
+      workflowActions: (claimId: string) =>
+        `${normalizedBase}/claims/${encodeURIComponent(claimId)}/workflow/actions`,
+      events: (claimId: string) =>
+        `${normalizedBase}/claims/${encodeURIComponent(claimId)}/events`,
     },
   } as const;
 }

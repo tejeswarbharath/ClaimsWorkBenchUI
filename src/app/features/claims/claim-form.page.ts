@@ -21,11 +21,18 @@ import { ClaimDetailResult, ClaimsApiService } from '../../core/services/claims-
 import { MetaService } from '../../core/services/meta.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { ClaimDocumentsPanelComponent } from './claim-documents-panel.component';
+import { ClaimWorkflowPanelComponent } from './claim-workflow-panel.component';
 import { DEFAULT_CLAIM_FORM_OPTIONS } from './default-claim-options';
 
 @Component({
   selector: 'app-claim-form-page',
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, ClaimDocumentsPanelComponent],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    DatePipe,
+    ClaimDocumentsPanelComponent,
+    ClaimWorkflowPanelComponent,
+  ],
   templateUrl: './claim-form.page.html',
 })
 export class ClaimFormPage implements OnInit {
@@ -50,6 +57,7 @@ export class ClaimFormPage implements OnInit {
 
   readonly loadedClaim = signal<ClaimDetailResponse | null>(null);
   readonly currentEtag = signal<string | null>(null);
+  readonly highlightedReviewMode = signal<string | null>(null);
 
   readonly formOptions = computed<ClaimFormOptionsResponse>(
     () => this.metaService.options() ?? DEFAULT_CLAIM_FORM_OPTIONS,
@@ -185,6 +193,14 @@ export class ClaimFormPage implements OnInit {
         this.resetForCreateMode();
       }
     });
+
+    this.route.queryParamMap?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((query) => {
+      this.highlightedReviewMode.set(query.get('action'));
+    });
+  }
+
+  onWorkflowUpdated(result: ClaimDetailResult): void {
+    this.applyLoadedResult(result);
   }
 
   reloadClaim(): void {

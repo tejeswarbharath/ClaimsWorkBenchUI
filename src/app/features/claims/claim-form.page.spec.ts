@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 
 import { StoredAuthSession, UserRole } from '../../core/models/auth.models';
 import { ClaimDetailResponse } from '../../core/models/claim.models';
@@ -88,6 +88,7 @@ describe('ClaimFormPage', () => {
           provide: ActivatedRoute,
           useValue: {
             paramMap: paramMap$.asObservable(),
+            queryParamMap: of(convertToParamMap({})),
           },
         },
       ],
@@ -217,9 +218,13 @@ describe('ClaimFormPage', () => {
     setup('CONTRIBUTOR', 'claim-101');
     httpMock.expectOne('/api/claims/claim-101').flush(sampleClaim, { headers: { ETag: '"0"' } });
     fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-101/events').flush([]);
     httpMock.expectOne('/api/claims/claim-101/documents').flush([]);
     fixture.detectChanges();
 
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="claim-workflow-panel"]'),
+    ).not.toBeNull();
     expect(
       fixture.nativeElement.querySelector('[data-testid="claim-documents-panel"]'),
     ).not.toBeNull();
@@ -278,6 +283,7 @@ describe('ClaimFormPage', () => {
     };
     httpMock.expectOne('/api/claims/claim-101').flush(nonSubmitted, { headers: { ETag: '"0"' } });
     fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-101/events').flush([]);
     httpMock.expectOne('/api/claims/claim-101/documents').flush([]);
     fixture.detectChanges();
 
@@ -299,6 +305,7 @@ describe('ClaimFormPage', () => {
       { headers: { ETag: '"2"' } },
     );
     fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-101/events').flush([]);
     httpMock.expectOne('/api/claims/claim-101/documents').flush([]);
     fixture.detectChanges();
 
@@ -307,5 +314,35 @@ describe('ClaimFormPage', () => {
     expect(component.form.controls.currency.disabled).toBe(true);
     expect(fixture.nativeElement.querySelector('[data-testid="readonly-banner"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-testid="submit-claim-btn"]')).not.toBeNull();
+  });
+
+  it('locks Contributor form and shows denial banner immediately after workflow transition', () => {
+    setup('CONTRIBUTOR', 'claim-101');
+    httpMock.expectOne('/api/claims/claim-101').flush(sampleClaim, { headers: { ETag: '"0"' } });
+    fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-101/events').flush([]);
+    httpMock.expectOne('/api/claims/claim-101/documents').flush([]);
+    fixture.detectChanges();
+
+    expect(component.form.enabled).toBe(true);
+
+    const deniedClaim: ClaimDetailResponse = {
+      ...sampleClaim,
+      status: 'DENIED',
+      statusDisplayName: 'Denied',
+      denialReason: 'Director rejected the claim: Unverified receipt',
+      rejectionComment: 'Unverified receipt',
+      editableByCurrentUser: false,
+      version: 2,
+    };
+    component.onWorkflowUpdated({ claim: deniedClaim, etag: '"2"' });
+    fixture.detectChanges();
+
+    expect(component.currentEtag()).toBe('"2"');
+    expect(component.isReadOnly()).toBe(true);
+    expect(component.form.disabled).toBe(true);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="claim-denial-banner"]')?.textContent,
+    ).toContain('Director rejected the claim: Unverified receipt');
   });
 });

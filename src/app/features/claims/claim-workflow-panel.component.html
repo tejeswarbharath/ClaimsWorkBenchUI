@@ -1,0 +1,371 @@
+<section
+  id="claim-workflow-panel"
+  data-testid="claim-workflow-panel"
+  class="rounded-2xl bg-white p-6 shadow-xs ring-1 ring-slate-200 space-y-6"
+>
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h2 class="text-base font-bold text-slate-900">Claim Review Workflow &amp; Audit Timeline</h2>
+      <p class="mt-0.5 text-xs text-slate-500">
+        Advance the claim through Adjuster, Director, Finance, and Partner Repair stages with
+        immutable audit logging.
+      </p>
+    </div>
+
+    <span
+      data-testid="workflow-current-status"
+      class="self-start sm:self-auto inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1"
+      [class]="
+        claim().status === 'DENIED'
+          ? 'bg-rose-50 text-rose-800 ring-rose-200'
+          : claim().status === 'CUSTOMER_CLAIM_SUCCESSFUL'
+            ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+            : 'bg-indigo-50 text-indigo-800 ring-indigo-200'
+      "
+    >
+      {{ claim().statusDisplayName }}
+    </span>
+  </div>
+
+  <!-- Stage Stepper -->
+  <div data-testid="workflow-stepper" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+    @for (stage of stages; track stage.status; let idx = $index) {
+      @let state = stageState(idx);
+      <div
+        class="rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors"
+        [class]="
+          state === 'completed'
+            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            : state === 'current'
+              ? 'border-indigo-300 bg-indigo-50 text-indigo-900 ring-2 ring-indigo-600/15'
+              : 'border-slate-200 bg-slate-50 text-slate-500'
+        "
+      >
+        <p class="text-[10px] uppercase tracking-wide opacity-75">Step {{ idx + 1 }}</p>
+        <p class="mt-0.5 truncate">{{ stage.label }}</p>
+      </div>
+    }
+  </div>
+
+  @if (isReviewDeepLinkHighlighted()) {
+    <div
+      data-testid="review-deeplink-banner"
+      class="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs text-indigo-950"
+    >
+      <strong>Email Review Link Active:</strong> Complete the pending approval or rejection action
+      below and record your review comment.
+    </div>
+  }
+
+  <!-- Status-Specific Action Panel -->
+  @switch (claim().status) {
+    @case ('SUBMITTED') {
+      <div
+        data-testid="workflow-stage-submitted"
+        class="rounded-xl border border-slate-200 bg-slate-50/70 p-5 space-y-4"
+      >
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Adjuster Handoff</h3>
+          <p class="mt-1 text-xs text-slate-600">
+            Verify claim fields and uploaded supporting documents, then submit to Director
+            <strong>{{ claim().directorName }}</strong> ({{ claim().directorEmail }}) for review.
+          </p>
+        </div>
+
+        <div>
+          <label for="workflow-comment-submitted" class="block text-xs font-semibold text-slate-700">
+            Adjuster Handoff Note (Optional)
+          </label>
+          <textarea
+            id="workflow-comment-submitted"
+            rows="2"
+            data-testid="workflow-comment-input"
+            [ngModel]="actionComment()"
+            (ngModelChange)="onCommentChange($event)"
+            placeholder="Optional notes for Director review..."
+            class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+          ></textarea>
+        </div>
+
+        <div class="flex justify-end">
+          <button
+            type="button"
+            data-testid="submit-to-director-btn"
+            [disabled]="submittingAction() !== null"
+            (click)="submitAction('SUBMIT_TO_DIRECTOR')"
+            class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-800 disabled:opacity-60 cursor-pointer"
+          >
+            {{ submittingAction() === 'SUBMIT_TO_DIRECTOR' ? 'Submitting...' : 'Submit to Director (Adjuster Action)' }}
+          </button>
+        </div>
+      </div>
+    }
+
+    @case ('PENDING_DIRECTOR_APPROVAL') {
+      <div
+        data-testid="workflow-stage-director"
+        class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-5 space-y-4"
+      >
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Director Approval Decision</h3>
+          <p class="mt-1 text-xs text-slate-700">
+            Notification routed to <strong>{{ claim().directorName }}</strong>
+            ({{ claim().directorEmail }}) with attached claim documents. Approve to forward to
+            Finance, or enter a comment to reject.
+          </p>
+        </div>
+
+        <div>
+          <label for="workflow-comment-director" class="block text-xs font-semibold text-slate-700">
+            Director Comment (Required for Rejection)
+          </label>
+          <textarea
+            id="workflow-comment-director"
+            rows="3"
+            data-testid="workflow-comment-input"
+            [ngModel]="actionComment()"
+            (ngModelChange)="onCommentChange($event)"
+            placeholder="Enter approval remarks or required rejection reason..."
+            class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+          ></textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2.5">
+          <button
+            type="button"
+            data-testid="director-reject-btn"
+            [disabled]="submittingAction() !== null"
+            (click)="submitAction('DIRECTOR_REJECT')"
+            class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-60 cursor-pointer"
+          >
+            {{ submittingAction() === 'DIRECTOR_REJECT' ? 'Rejecting...' : 'Reject Claim' }}
+          </button>
+          <button
+            type="button"
+            data-testid="director-approve-btn"
+            [disabled]="submittingAction() !== null"
+            (click)="submitAction('DIRECTOR_APPROVE')"
+            class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+          >
+            {{ submittingAction() === 'DIRECTOR_APPROVE' ? 'Approving...' : 'Approve & Send to Finance' }}
+          </button>
+        </div>
+      </div>
+    }
+
+    @case ('PENDING_FINANCE_APPROVAL') {
+      <div
+        data-testid="workflow-stage-finance"
+        class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-5 space-y-4"
+      >
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Finance Approval Decision</h3>
+          <p class="mt-1 text-xs text-slate-700">
+            Approving dispatches the repair order with claim documents to
+            <strong>{{ claim().partnerRepairCompany }}</strong> ({{ claim().repairContactEmail }})
+            and emails customer <strong>{{ claim().email }}</strong> (CC Adjuster
+            {{ claim().claimAdjusterEmail }}).
+          </p>
+        </div>
+
+        <div>
+          <label for="workflow-comment-finance" class="block text-xs font-semibold text-slate-700">
+            Finance Comment (Required for Rejection)
+          </label>
+          <textarea
+            id="workflow-comment-finance"
+            rows="3"
+            data-testid="workflow-comment-input"
+            [ngModel]="actionComment()"
+            (ngModelChange)="onCommentChange($event)"
+            placeholder="Enter settlement authorization notes or rejection reason..."
+            class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+          ></textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2.5">
+          <button
+            type="button"
+            data-testid="finance-reject-btn"
+            [disabled]="submittingAction() !== null"
+            (click)="submitAction('FINANCE_REJECT')"
+            class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-60 cursor-pointer"
+          >
+            {{ submittingAction() === 'FINANCE_REJECT' ? 'Rejecting...' : 'Reject Claim' }}
+          </button>
+          <button
+            type="button"
+            data-testid="finance-approve-btn"
+            [disabled]="submittingAction() !== null"
+            (click)="submitAction('FINANCE_APPROVE')"
+            class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+          >
+            {{ submittingAction() === 'FINANCE_APPROVE' ? 'Approving...' : 'Approve & Dispatch Repair Partner' }}
+          </button>
+        </div>
+      </div>
+    }
+
+    @case ('DENIED') {
+      <div
+        role="status"
+        data-testid="workflow-stage-denied"
+        class="rounded-xl border border-rose-200 bg-rose-50 p-5 space-y-2 text-sm text-rose-950"
+      >
+        <p class="font-bold">Claim Denied</p>
+        <p data-testid="workflow-denial-reason" class="text-xs font-semibold text-rose-900">
+          {{ claim().denialReason || 'Claim was denied during review.' }}
+        </p>
+        @if (claim().rejectionComment) {
+          <p data-testid="workflow-rejection-comment" class="text-xs text-rose-800">
+            Rejection Note: {{ claim().rejectionComment }}
+          </p>
+        }
+        <p class="text-[11px] text-rose-700">
+          Customer denial notification has been triggered to {{ claim().email }}.
+        </p>
+      </div>
+    }
+
+    @case ('CUSTOMER_CLAIM_PENDING') {
+      <div
+        data-testid="workflow-stage-repair-pending"
+        class="rounded-xl border border-amber-200 bg-amber-50/50 p-5 space-y-4"
+      >
+        <div class="space-y-1">
+          <h3 class="text-sm font-bold text-slate-900">Repair Partner Dispatched &mdash; Customer Claim Pending</h3>
+          <p class="text-xs text-slate-700">
+            Repair work order sent to <strong>{{ claim().partnerRepairCompany }}</strong>
+            ({{ claim().repairContactName }}, {{ claim().repairContactNumber }},
+            {{ claim().repairContactEmail }}) at {{ claim().repairCompanyFullAddress }}. Customer
+            notified with Adjuster <strong>{{ claim().claimAdjusterEmail }}</strong> CC'd.
+          </p>
+        </div>
+
+        <div>
+          <label for="workflow-comment-complete" class="block text-xs font-semibold text-slate-700">
+            Completion Note (Optional)
+          </label>
+          <textarea
+            id="workflow-comment-complete"
+            rows="2"
+            data-testid="workflow-comment-input"
+            [ngModel]="actionComment()"
+            (ngModelChange)="onCommentChange($event)"
+            placeholder="Optional final repair / settlement confirmation note..."
+            class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+          ></textarea>
+        </div>
+
+        <div class="flex justify-end">
+          <button
+            type="button"
+            data-testid="mark-complete-btn"
+            [disabled]="submittingAction() !== null"
+            (click)="submitAction('MARK_COMPLETE')"
+            class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+          >
+            {{ submittingAction() === 'MARK_COMPLETE' ? 'Completing...' : 'Mark Customer Claim Complete' }}
+          </button>
+        </div>
+      </div>
+    }
+
+    @case ('CUSTOMER_CLAIM_SUCCESSFUL') {
+      <div
+        role="status"
+        data-testid="workflow-stage-completed"
+        class="rounded-xl border border-emerald-200 bg-emerald-50 p-5 space-y-1.5 text-sm text-emerald-950"
+      >
+        <p class="font-bold">Customer Claim Successful</p>
+        <p class="text-xs text-emerald-800">
+          Repair and settlement with <strong>{{ claim().partnerRepairCompany }}</strong> are
+          complete. Completion confirmation email has been dispatched to {{ claim().email }}.
+        </p>
+      </div>
+    }
+  }
+
+  @if (actionError(); as error) {
+    <div
+      role="alert"
+      data-testid="workflow-action-error"
+      class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-900"
+    >
+      {{ error }}
+    </div>
+  }
+
+  <!-- Immutable Audit Timeline -->
+  <div class="space-y-3 pt-2 border-t border-slate-200">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <h3 class="text-sm font-bold text-slate-900">Immutable Audit History</h3>
+        <span
+          data-testid="events-count-badge"
+          class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700"
+        >
+          {{ events().length }}
+        </span>
+      </div>
+      <button
+        type="button"
+        data-testid="refresh-events-btn"
+        [disabled]="loadingEvents()"
+        (click)="refreshEvents()"
+        class="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+      >
+        {{ loadingEvents() ? 'Loading...' : 'Refresh Log' }}
+      </button>
+    </div>
+
+    @if (eventsError(); as err) {
+      <div
+        role="alert"
+        data-testid="events-error-banner"
+        class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+      >
+        {{ err }}
+      </div>
+    } @else if (loadingEvents() && events().length === 0) {
+      <div data-testid="events-loading" class="space-y-2 animate-pulse">
+        <div class="h-14 rounded-xl bg-slate-100"></div>
+        <div class="h-14 rounded-xl bg-slate-100"></div>
+      </div>
+    } @else if (events().length === 0) {
+      <p
+        data-testid="events-empty"
+        class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 text-xs text-slate-600"
+      >
+        No workflow audit events recorded yet.
+      </p>
+    } @else {
+      <ol data-testid="audit-timeline-list" class="space-y-2.5">
+        @for (evt of events(); track evt.id) {
+          <li
+            [attr.data-testid]="'audit-event-' + evt.id"
+            class="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-1.5"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
+                  {{ roleDisplayName(evt.workflowRoleActed) }}
+                </span>
+                <span class="text-xs font-bold text-slate-900">
+                  {{ evt.fromStatusDisplayName ? evt.fromStatusDisplayName + ' \u2192 ' : '' }}{{ evt.toStatusDisplayName }}
+                </span>
+                <span class="font-mono text-[11px] text-slate-500">{{ evt.action }}</span>
+              </div>
+              <span class="text-[11px] text-slate-500">{{ evt.createdAt | date: 'medium' }}</span>
+            </div>
+
+            @if (evt.comment) {
+              <p class="text-xs text-slate-700">{{ evt.comment }}</p>
+            }
+            <p class="text-[11px] text-slate-500">Actor: {{ evt.actorName }}</p>
+          </li>
+        }
+      </ol>
+    }
+  </div>
+</section>
