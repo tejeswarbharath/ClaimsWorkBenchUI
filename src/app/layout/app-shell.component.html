@@ -1,0 +1,165 @@
+<div class="min-h-screen flex flex-col bg-slate-50">
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <a
+        routerLink="/dashboard"
+        class="flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 rounded-lg"
+      >
+        <div
+          class="h-9 w-9 rounded-lg bg-indigo-700 text-white flex items-center justify-center font-bold text-sm shadow-xs"
+          aria-hidden="true"
+        >
+          PY
+        </div>
+        <div class="leading-tight">
+          <span class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-700">
+            ProtectYou Insurance
+          </span>
+          <span class="block text-base font-bold text-slate-900">Claims Workbench</span>
+        </div>
+      </a>
+
+      <nav aria-label="Primary navigation" class="flex items-center gap-2 sm:gap-3">
+        <a
+          routerLink="/dashboard"
+          routerLinkActive="bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200"
+          [routerLinkActiveOptions]="{ exact: true }"
+          data-testid="nav-dashboard"
+          class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+        >
+          Dashboard
+        </a>
+        <a
+          routerLink="/claims/new"
+          routerLinkActive="bg-indigo-700 text-white hover:bg-indigo-800"
+          data-testid="nav-new-claim"
+          class="rounded-lg bg-indigo-700 px-3.5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-800 transition-colors"
+        >
+          New Claim
+        </a>
+
+        @if (authService.currentUser(); as user) {
+          <div
+            class="relative"
+            data-testid="user-menu"
+            (mouseenter)="onMenuWrapperMouseEnter()"
+            (mouseleave)="onMenuWrapperMouseLeave()"
+          >
+            <button
+              type="button"
+              data-testid="user-menu-trigger"
+              aria-haspopup="menu"
+              [attr.aria-expanded]="menuOpen()"
+              (click)="toggleUserMenu()"
+              class="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-left hover:border-slate-300 hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              @if (user.avatarUrl && !avatarLoadFailed()) {
+                <img
+                  [src]="user.avatarUrl"
+                  [alt]="user.name"
+                  (error)="onAvatarError()"
+                  class="h-8 w-8 rounded-full object-cover bg-indigo-100 ring-1 ring-slate-200"
+                />
+              } @else {
+                <span
+                  class="h-8 w-8 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center justify-center ring-1 ring-indigo-200"
+                >
+                  {{ userInitials() }}
+                </span>
+              }
+              <div class="hidden sm:block leading-tight">
+                <span class="block text-sm font-semibold text-slate-900">{{ user.name }}</span>
+                <span class="block text-[11px] font-medium text-slate-500">
+                  {{ user.roleDisplayName }}
+                </span>
+              </div>
+              <svg
+                class="h-4 w-4 text-slate-400"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  fill-rule="evenodd"
+                  d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                  clip-rule="evenodd"
+                />
+              </svg>
+            </button>
+
+            @if (menuOpen()) {
+              <div
+                role="menu"
+                data-testid="user-menu-dropdown"
+                class="absolute right-0 mt-1.5 w-60 rounded-xl bg-white shadow-lg ring-1 ring-slate-200 py-1.5 z-40"
+              >
+                <div class="px-4 py-2.5 border-b border-slate-100">
+                  <p class="text-sm font-semibold text-slate-900 truncate">{{ user.name }}</p>
+                  <p class="text-xs text-slate-500 truncate">{{ user.email }}</p>
+                </div>
+                <a
+                  routerLink="/profile"
+                  role="menuitem"
+                  data-testid="menu-user-profile"
+                  (click)="closeUserMenu()"
+                  class="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-indigo-700 transition-colors"
+                >
+                  User Profile
+                </a>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="menu-logout"
+                  (click)="onLogout()"
+                  class="w-full text-left px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                >
+                  Logout
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </nav>
+    </div>
+  </header>
+
+  @if (notificationService.notifications().length > 0) {
+    <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 space-y-2">
+      @for (notice of notificationService.notifications(); track notice.id) {
+        <div
+          [attr.role]="notice.kind === 'error' ? 'alert' : 'status'"
+          class="flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-2xs"
+          [class]="notificationClasses(notice.kind)"
+        >
+          <div>
+            @if (notice.title) {
+              <p class="font-semibold">{{ notice.title }}</p>
+            }
+            <p class="text-sm">{{ notice.message }}</p>
+          </div>
+          <button
+            type="button"
+            (click)="notificationService.dismiss(notice.id)"
+            aria-label="Dismiss notification"
+            class="rounded-md px-2 py-0.5 text-xs font-semibold hover:bg-black/5 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      }
+    </div>
+  }
+
+  <main class="flex-1">
+    <router-outlet />
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white">
+    <div
+      class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500"
+    >
+      <p>&copy; {{ currentYear }} ProtectYou Insurance. All rights reserved.</p>
+      <p>Claims Workbench &middot; Motor &amp; Property Claims Portal</p>
+    </div>
+  </footer>
+</div>

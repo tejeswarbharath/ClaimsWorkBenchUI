@@ -7,7 +7,7 @@ import { AuthService } from '../../core/services/auth.service';
   selector: 'app-dashboard-page',
   imports: [RouterLink],
   template: `
-    <div class="p-8 max-w-4xl mx-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div class="flex items-center justify-between">
         <div>
           <h1 class="text-2xl font-bold text-slate-900">Claims Dashboard</h1>
@@ -16,21 +16,12 @@ import { AuthService } from '../../core/services/auth.service';
             ({{ authService.currentUser()?.roleDisplayName }})
           </p>
         </div>
-        <div class="flex gap-3">
-          <a
-            routerLink="/claims/new"
-            class="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white"
-          >
-            New Claim
-          </a>
-          <button
-            type="button"
-            (click)="authService.logout(true)"
-            class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
-          >
-            Logout
-          </button>
-        </div>
+        <a
+          routerLink="/claims/new"
+          class="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800"
+        >
+          New Claim
+        </a>
       </div>
     </div>
   `,

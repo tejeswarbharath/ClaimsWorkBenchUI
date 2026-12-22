@@ -1,0 +1,105 @@
+<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">User Profile</h1>
+      <p class="mt-1 text-sm text-slate-600">
+        Authenticated workbench identity and claim editing permissions.
+      </p>
+    </div>
+    <div class="flex items-center gap-3">
+      <button
+        type="button"
+        data-testid="refresh-profile-btn"
+        [disabled]="refreshing()"
+        (click)="refreshProfile()"
+        class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+      >
+        {{ refreshing() ? 'Refreshing...' : 'Refresh Profile' }}
+      </button>
+      <a
+        routerLink="/dashboard"
+        class="rounded-lg bg-indigo-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-800"
+      >
+        Back to Dashboard
+      </a>
+    </div>
+  </div>
+
+  @if (authService.currentUser(); as user) {
+    <section class="rounded-2xl bg-white p-6 shadow-xs ring-1 ring-slate-200">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-5">
+        @if (user.avatarUrl && !avatarLoadFailed()) {
+          <img
+            [src]="user.avatarUrl"
+            [alt]="user.name"
+            (error)="avatarLoadFailed.set(true)"
+            class="h-16 w-16 rounded-full object-cover bg-indigo-100 ring-2 ring-indigo-200"
+          />
+        } @else {
+          <span
+            class="h-16 w-16 rounded-full bg-indigo-100 text-indigo-800 text-lg font-bold flex items-center justify-center ring-2 ring-indigo-200"
+          >
+            {{ userInitials() }}
+          </span>
+        }
+
+        <div class="space-y-1">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h2 class="text-xl font-bold text-slate-900">{{ user.name }}</h2>
+            <span
+              data-testid="profile-role-badge"
+              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
+              [class]="
+                user.role === 'ADMIN'
+                  ? 'bg-indigo-100 text-indigo-800'
+                  : 'bg-emerald-100 text-emerald-800'
+              "
+            >
+              {{ user.roleDisplayName }}
+            </span>
+          </div>
+          <p class="text-sm text-slate-600">{{ user.email }}</p>
+          <p class="text-xs text-slate-400 font-mono">Account ID: {{ user.id }}</p>
+        </div>
+      </div>
+
+      <dl class="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="rounded-xl bg-slate-50 p-4">
+          <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">Access Scope</dt>
+          <dd class="mt-1 text-sm font-semibold text-slate-900">Strict Owner Isolation</dd>
+          <p class="mt-1 text-xs text-slate-600">
+            Dashboard summary and claim records are filtered to your own account.
+          </p>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-4">
+          <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Create &amp; Submit
+          </dt>
+          <dd class="mt-1 text-sm font-semibold text-slate-900">Allowed</dd>
+          <p class="mt-1 text-xs text-slate-600">
+            New claims enter the workflow in <span class="font-medium">Submitted</span> status.
+          </p>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-4">
+          <dt class="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Claim Edit Policy
+          </dt>
+          <dd class="mt-1 text-sm font-semibold text-slate-900" data-testid="profile-edit-policy">
+            @if (user.role === 'ADMIN') {
+              Any Workflow Status
+            } @else {
+              Submitted Status Only
+            }
+          </dd>
+          <p class="mt-1 text-xs text-slate-600">
+            @if (user.role === 'ADMIN') {
+              Admin accounts can edit their claims regardless of current workflow stage.
+            } @else {
+              Contributor accounts can edit claims only while status remains Submitted.
+            }
+          </p>
+        </div>
+      </dl>
+    </section>
+  }
+</div>
