@@ -53,9 +53,23 @@ describe('ClaimsFilterBarComponent', () => {
     marketSelect.value = 'UK';
     marketSelect.dispatchEvent(new Event('change'));
 
-    expect(emitted).toHaveLength(2);
-    expect(emitted[1].status).toBe('SUBMITTED');
-    expect(emitted[1].market).toBe('UK');
+    const assetSelect = fixture.nativeElement.querySelector(
+      '[data-testid="filter-asset"]',
+    ) as HTMLSelectElement;
+    assetSelect.value = 'CARS';
+    assetSelect.dispatchEvent(new Event('change'));
+
+    const sortSelect = fixture.nativeElement.querySelector(
+      '[data-testid="filter-sort"]',
+    ) as HTMLSelectElement;
+    sortSelect.value = 'market,asc';
+    sortSelect.dispatchEvent(new Event('change'));
+
+    expect(emitted).toHaveLength(4);
+    expect(emitted[3].status).toBe('SUBMITTED');
+    expect(emitted[3].market).toBe('UK');
+    expect(emitted[3].asset).toBe('CARS');
+    expect(emitted[3].sort).toBe('market,asc');
   });
 
   it('debounces search and adjuster inputs before emitting filtersChange', () => {
@@ -75,6 +89,16 @@ describe('ClaimsFilterBarComponent', () => {
     vi.advanceTimersByTime(150);
     expect(emitted).toHaveLength(1);
     expect(emitted[0].search).toBe('Alice');
+
+    const adjusterInput = fixture.nativeElement.querySelector(
+      '[data-testid="filter-adjuster"]',
+    ) as HTMLInputElement;
+    adjusterInput.value = '  Samir  ';
+    adjusterInput.dispatchEvent(new Event('input'));
+
+    vi.advanceTimersByTime(350);
+    expect(emitted).toHaveLength(2);
+    expect(emitted[1].adjuster).toBe('Samir');
   });
 
   it('emits resetFilters when Reset Filters button is clicked', () => {

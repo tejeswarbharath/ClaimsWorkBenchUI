@@ -203,6 +203,132 @@ describe('ClaimWorkflowPanelComponent', () => {
     ).toContain('Missing police FIR');
   });
 
+  it('renders Finance stage deep-link, validates Finance rejection comment, and executes Finance Approve and Reject', () => {
+    setup(
+      {
+        status: 'PENDING_FINANCE_APPROVAL',
+        statusDisplayName: 'Pending Finance Approval',
+        version: 2,
+      },
+      'finance-review',
+    );
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="review-deeplink-banner"]'),
+    ).not.toBeNull();
+    const financeSection = fixture.nativeElement.querySelector(
+      '[data-testid="workflow-stage-finance"]',
+    ) as HTMLElement;
+    expect(financeSection.textContent).toContain('Apex Motors');
+    expect(financeSection.textContent).toContain('samir@protectyou.insure');
+
+    const financeRejectBtn = fixture.nativeElement.querySelector(
+      '[data-testid="finance-reject-btn"]',
+    ) as HTMLButtonElement;
+    financeRejectBtn.click();
+    fixture.detectChanges();
+
+    expect(component.actionError()).toContain('rejection comment');
+    httpMock.expectNone('/api/claims/claim-101/workflow/actions');
+
+    const results: ClaimTransitionResult[] = [];
+    component.workflowUpdated.subscribe((res) => results.push(res));
+
+    component.onCommentChange('Budget approved');
+    const financeApproveBtn = fixture.nativeElement.querySelector(
+      '[data-testid="finance-approve-btn"]',
+    ) as HTMLButtonElement;
+    financeApproveBtn.click();
+
+    const approveReq = httpMock.expectOne('/api/claims/claim-101/workflow/actions');
+    expect(approveReq.request.headers.get('If-Match')).toBe('"2"');
+    expect(approveReq.request.body).toEqual({
+      action: 'FINANCE_APPROVE',
+      comment: 'Budget approved',
+      version: 2,
+    });
+    const pendingClaim: ClaimDetailResponse = {
+      ...baseClaim,
+      status: 'CUSTOMER_CLAIM_PENDING',
+      statusDisplayName: 'Customer Claim Pending',
+      version: 3,
+    };
+    approveReq.flush(
+      {
+        claim: pendingClaim,
+        event: {
+          ...sampleEvent,
+          id: 'evt-fin-approve',
+          fromStatus: 'PENDING_FINANCE_APPROVAL',
+          fromStatusDisplayName: 'Pending Finance Approval',
+          toStatus: 'CUSTOMER_CLAIM_PENDING',
+          toStatusDisplayName: 'Customer Claim Pending',
+          workflowRoleActed: 'FINANCE',
+          action: 'FINANCE_APPROVE',
+          comment: 'Budget approved',
+        },
+        availableActions: ['MARK_COMPLETE'],
+      },
+      { headers: { ETag: '"3"' } },
+    );
+    fixture.detectChanges();
+
+    expect(results).toHaveLength(1);
+    expect(results[0].claim.status).toBe('CUSTOMER_CLAIM_PENDING');
+    expect(results[0].etag).toBe('"3"');
+
+    // Verify Finance Reject flow renders Denied banner
+    fixture.componentRef.setInput('claim', {
+      ...baseClaim,
+      status: 'PENDING_FINANCE_APPROVAL',
+      statusDisplayName: 'Pending Finance Approval',
+      version: 2,
+    });
+    fixture.componentRef.setInput('etag', '"2"');
+    fixture.detectChanges();
+
+    component.onCommentChange('Exceeds policy coverage');
+    (
+      fixture.nativeElement.querySelector('[data-testid="finance-reject-btn"]') as HTMLButtonElement
+    ).click();
+
+    const rejectReq = httpMock.expectOne('/api/claims/claim-101/workflow/actions');
+    expect(rejectReq.request.body).toEqual({
+      action: 'FINANCE_REJECT',
+      comment: 'Exceeds policy coverage',
+      version: 2,
+    });
+    const deniedClaim: ClaimDetailResponse = {
+      ...baseClaim,
+      status: 'DENIED',
+      statusDisplayName: 'Denied',
+      denialReason: 'Finance rejected the claim: Exceeds policy coverage',
+      rejectionComment: 'Exceeds policy coverage',
+      version: 3,
+    };
+    rejectReq.flush({
+      claim: deniedClaim,
+      event: {
+        ...sampleEvent,
+        id: 'evt-fin-reject',
+        fromStatus: 'PENDING_FINANCE_APPROVAL',
+        fromStatusDisplayName: 'Pending Finance Approval',
+        toStatus: 'DENIED',
+        toStatusDisplayName: 'Denied',
+        workflowRoleActed: 'FINANCE',
+        action: 'FINANCE_REJECT',
+        comment: 'Exceeds policy coverage',
+      },
+      availableActions: [],
+    });
+    fixture.componentRef.setInput('claim', deniedClaim);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="workflow-denial-reason"]')?.textContent,
+    ).toContain('Finance rejected the claim: Exceeds policy coverage');
+  });
+
   it('shows repair partner details, completes claim, shows completion summary, and handles 409/412 reload', () => {
     setup({
       status: 'CUSTOMER_CLAIM_PENDING',
