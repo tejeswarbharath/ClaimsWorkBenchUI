@@ -4,18 +4,24 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { catchError, concatMap, finalize, from, map, of, switchMap, toArray } from 'rxjs';
 
 import { extractApiError } from '../../core/models/api.models';
 import { ClaimDetailResponse, ClaimUpsertRequest } from '../../core/models/claim.models';
 import { ClaimFormOptionsResponse, ClaimingAsset, IncidentType, InspectionAuthority, InsuranceTier, MarketCode, SettlementType } from '../../core/models/meta.models';
 import { ClaimEventResponse } from '../../core/models/workflow.models';
 import { AuthService } from '../../core/services/auth.service';
+import { ClaimDocumentsApiService } from '../../core/services/claim-documents-api.service';
 import { ClaimTransitionResult } from '../../core/services/claim-workflow-api.service';
 import { ClaimDetailResult, ClaimsApiService } from '../../core/services/claims-api.service';
 import { MetaService } from '../../core/services/meta.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { ClaimAuditTimelineComponent } from './claim-audit-timeline.component';
+import {
+  ACCEPTED_DOCUMENT_EXTENSIONS,
+  formatDocumentSize,
+  validateClaimDocumentFile,
+} from './claim-document.validation';
 import { ClaimDocumentsComponent } from './claim-documents.component';
 import { ClaimWorkflowPanelComponent } from './claim-workflow-panel.component';
 import { DEFAULT_CLAIM_FORM_OPTIONS } from './default-claim-options';
@@ -38,9 +44,12 @@ export class ClaimFormPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly claimsApi = inject(ClaimsApiService);
+  private readonly claimDocumentsApi = inject(ClaimDocumentsApiService);
   private readonly metaService = inject(MetaService);
   private readonly notificationService = inject(NotificationService);
   protected readonly authService = inject(AuthService);
+
+  readonly acceptedDocumentExtensions = ACCEPTED_DOCUMENT_EXTENSIONS;
 
   readonly claimId = signal<string | null>(null);
   readonly isEditMode = computed(() => this.claimId() !== null);
@@ -58,9 +67,29 @@ export class ClaimFormPage implements OnInit {
   readonly highlightedReviewMode = signal<string | null>(null);
   readonly latestAuditEvent = signal<ClaimEventResponse | null>(null);
   readonly auditRefreshTrigger = signal(0);
+  readonly claimDocumentsCount = signal<number | null>(null);
+
+  readonly pendingDocuments = signal<File[]>([]);
+  readonly pendingDocumentsError = signal<string | null>(null);
+  readonly pendingDocumentsTouched = signal(false);
+  readonly createDragActive = signal(false);
 
   readonly formOptions = computed<ClaimFormOptionsResponse>(
     () => this.metaService.options() ?? DEFAULT_CLAIM_FORM_OPTIONS,
+  );
+
+  readonly isClaimOwner = computed(() => {
+    const claim = this.loadedClaim();
+    const user = this.authService.currentUser();
+    return !!claim && !!user && claim.ownerUserId === user.id;
+  });
+
+  readonly canManageDocuments = computed(
+    () => !this.isEditMode() || this.authService.isAdmin() || this.isClaimOwner(),
+  );
+
+  readonly canExecuteWorkflow = computed(
+    () => this.authService.isAdmin() || this.isClaimOwner(),
   );
 
   readonly isReadOnly = computed(() => {
@@ -71,7 +100,7 @@ export class ClaimFormPage implements OnInit {
     if (this.authService.isAdmin()) {
       return false;
     }
-    return !claim.editableByCurrentUser || claim.status !== 'SUBMITTED';
+    return !this.isClaimOwner() || !claim.editableByCurrentUser || claim.status !== 'SUBMITTED';
   });
 
   readonly form = this.fb.group({
@@ -216,6 +245,75 @@ export class ClaimFormPage implements OnInit {
     }
   }
 
+  onCreateDocumentsSelected(event: Event): void {
+    const inputEl = event.target as HTMLInputElement | null;
+    const files = inputEl?.files ? Array.from(inputEl.files) : [];
+    if (inputEl) {
+      inputEl.value = '';
+    }
+    if (files.length > 0) {
+      this.addPendingDocuments(files);
+    }
+  }
+
+  onCreateDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.createDragActive.set(true);
+  }
+
+  onCreateDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    this.createDragActive.set(false);
+  }
+
+  onCreateDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.createDragActive.set(false);
+    const files = event.dataTransfer?.files ? Array.from(event.dataTransfer.files) : [];
+    if (files.length > 0) {
+      this.addPendingDocuments(files);
+    }
+  }
+
+  addPendingDocuments(files: readonly File[]): void {
+    this.pendingDocumentsTouched.set(true);
+    let next = [...this.pendingDocuments()];
+    for (const file of files) {
+      const error = validateClaimDocumentFile(file);
+      if (error) {
+        this.pendingDocumentsError.set(error);
+        return;
+      }
+      const alreadyAdded = next.some(
+        (existing) => existing.name === file.name && existing.size === file.size,
+      );
+      if (!alreadyAdded) {
+        next.push(file);
+      }
+    }
+    this.pendingDocuments.set(next);
+    this.pendingDocumentsError.set(
+      next.length === 0
+        ? 'At least one supporting document is required before submitting the claim.'
+        : null,
+    );
+  }
+
+  removePendingDocument(index: number): void {
+    this.pendingDocumentsTouched.set(true);
+    const updated = this.pendingDocuments().filter((_, idx) => idx !== index);
+    this.pendingDocuments.set(updated);
+    this.pendingDocumentsError.set(
+      updated.length === 0
+        ? 'At least one supporting document is required before submitting the claim.'
+        : null,
+    );
+  }
+
+  formatFileSize(sizeBytes: number): string {
+    return formatDocumentSize(sizeBytes);
+  }
+
   onSubmit(): void {
     if (this.isReadOnly() || this.saving()) {
       return;
@@ -225,35 +323,88 @@ export class ClaimFormPage implements OnInit {
     this.submitFieldErrors.set([]);
     this.conflictStatus.set(null);
 
-    if (this.form.invalid) {
+    const existingId = this.claimId();
+    const missingInitialDoc = !existingId && this.pendingDocuments().length === 0;
+    if (missingInitialDoc) {
+      this.pendingDocumentsTouched.set(true);
+      this.pendingDocumentsError.set(
+        'At least one supporting document is required before submitting the claim.',
+      );
+    }
+
+    if (this.form.invalid || missingInitialDoc) {
       this.form.markAllAsTouched();
-      this.submitError.set('Please fix the highlighted validation errors before saving.');
+      this.submitError.set(
+        missingInitialDoc && this.form.invalid
+          ? 'Please fix the highlighted validation errors and attach at least one supporting document before submitting.'
+          : missingInitialDoc
+            ? 'Please attach at least one supporting document before clicking Submit Claim.'
+            : 'Please fix the highlighted validation errors before saving.',
+      );
       return;
     }
 
     const payload = this.buildPayload();
     this.saving.set(true);
 
-    const existingId = this.claimId();
-    const request$ = existingId
-      ? this.claimsApi.updateClaim(existingId, payload, this.currentEtag())
-      : this.claimsApi.createClaim(payload);
+    if (existingId) {
+      this.claimsApi
+        .updateClaim(existingId, payload, this.currentEtag())
+        .pipe(finalize(() => this.saving.set(false)))
+        .subscribe({
+          next: (result) => {
+            this.applyLoadedResult(result);
+            this.notificationService.showSuccess(
+              'Claim details saved successfully.',
+              'Claim Updated',
+            );
+          },
+          error: (err: unknown) => this.handleSubmitError(err),
+        });
+      return;
+    }
 
-    request$.pipe(finalize(() => this.saving.set(false))).subscribe({
-      next: (result) => {
-        this.applyLoadedResult(result);
-        if (existingId) {
-          this.notificationService.showSuccess('Claim details saved successfully.', 'Claim Updated');
-        } else {
-          this.notificationService.showSuccess(
-            'New claim created in Submitted status.',
-            'Claim Created',
-          );
-          void this.router.navigate(['/claims', result.claim.id]);
-        }
-      },
-      error: (err: unknown) => this.handleSubmitError(err),
-    });
+    const filesToUpload = [...this.pendingDocuments()];
+    this.claimsApi
+      .createClaim(payload)
+      .pipe(
+        switchMap((createdResult) =>
+          from(filesToUpload).pipe(
+            concatMap((file) =>
+              this.claimDocumentsApi.uploadDocument(createdResult.claim.id, file).pipe(
+                map(() => true),
+                catchError(() => of(false)),
+              ),
+            ),
+            toArray(),
+            map((uploadResults) => ({ createdResult, uploadResults })),
+          ),
+        ),
+        finalize(() => this.saving.set(false)),
+      )
+      .subscribe({
+        next: ({ createdResult, uploadResults }) => {
+          this.applyLoadedResult(createdResult);
+          const uploadedCount = uploadResults.filter(Boolean).length;
+          const failedCount = uploadResults.length - uploadedCount;
+          this.pendingDocuments.set([]);
+          this.pendingDocumentsError.set(null);
+
+          if (failedCount > 0) {
+            this.notificationService.showWarning(
+              `Claim created, but ${failedCount} supporting document(s) failed to upload. Please re-upload below before submitting to the Director.`,
+              'Document Upload Incomplete',
+            );
+          } else {
+            this.notificationService.showSuccess(
+              `New claim created in Submitted status with ${uploadedCount} supporting document(s).`,
+              'Claim Submitted',
+            );
+          }
+          void this.router.navigate(['/claims', createdResult.claim.id]);
+        },
+        error: (err: unknown) => this.handleSubmitError(err),
+      });
   }
 
   fieldError(controlName: keyof typeof this.form.controls): string | null {
@@ -364,6 +515,11 @@ export class ClaimFormPage implements OnInit {
     this.currentEtag.set(null);
     this.latestAuditEvent.set(null);
     this.auditRefreshTrigger.set(0);
+    this.claimDocumentsCount.set(null);
+    this.pendingDocuments.set([]);
+    this.pendingDocumentsError.set(null);
+    this.pendingDocumentsTouched.set(false);
+    this.createDragActive.set(false);
     this.loadError.set(null);
     this.submitError.set(null);
     this.submitFieldErrors.set([]);

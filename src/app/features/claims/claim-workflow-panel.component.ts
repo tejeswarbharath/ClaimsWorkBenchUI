@@ -48,6 +48,8 @@ export class ClaimWorkflowPanelComponent {
   readonly claim = input.required<ClaimDetailResponse>();
   readonly etag = input<string | null>(null);
   readonly highlightedReviewMode = input<string | null>(null);
+  readonly readOnly = input<boolean>(false);
+  readonly documentCount = input<number | null>(null);
 
   readonly workflowUpdated = output<ClaimTransitionResult>();
   readonly conflictDetected = output<409 | 412>();
@@ -57,6 +59,10 @@ export class ClaimWorkflowPanelComponent {
   readonly actionComment = signal('');
   readonly actionError = signal<string | null>(null);
   readonly staleConflictStatus = signal<409 | 412 | null>(null);
+
+  readonly requiresSupportingDocument = computed(
+    () => this.claim().status === 'SUBMITTED' && this.documentCount() === 0,
+  );
 
   constructor() {
     effect(() => {
@@ -92,7 +98,14 @@ export class ClaimWorkflowPanelComponent {
   }
 
   submitAction(action: WorkflowActionType): void {
-    if (this.submittingAction()) {
+    if (this.readOnly() || this.submittingAction()) {
+      return;
+    }
+
+    if (action === 'SUBMIT_TO_DIRECTOR' && this.requiresSupportingDocument()) {
+      this.actionError.set(
+        'Please upload at least one supporting document before submitting the claim to the Director.',
+      );
       return;
     }
 

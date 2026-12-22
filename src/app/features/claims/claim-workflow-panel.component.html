@@ -56,6 +56,17 @@
     </div>
   }
 
+  @if (readOnly()) {
+    <div
+      role="status"
+      data-testid="workflow-readonly-banner"
+      class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700"
+    >
+      View-only workflow status &mdash; only an Admin or the claim creator can perform workflow
+      actions on this claim.
+    </div>
+  }
+
   <!-- Status-Specific Action Panel -->
   @switch (claim().status) {
     @case ('SUBMITTED') {
@@ -71,32 +82,45 @@
           </p>
         </div>
 
-        <div>
-          <label for="workflow-comment-submitted" class="block text-xs font-semibold text-slate-700">
-            Adjuster Handoff Note (Optional)
-          </label>
-          <textarea
-            id="workflow-comment-submitted"
-            rows="2"
-            data-testid="workflow-comment-input"
-            [ngModel]="actionComment()"
-            (ngModelChange)="onCommentChange($event)"
-            placeholder="Optional notes for Director review..."
-            class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-          ></textarea>
-        </div>
+        @if (!readOnly()) {
+          @if (requiresSupportingDocument()) {
+            <div
+              role="alert"
+              data-testid="workflow-document-required-notice"
+              class="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900"
+            >
+              At least one supporting document is required before submitting this claim to the
+              Director. Upload a file in the Supporting Documents panel below.
+            </div>
+          }
 
-        <div class="flex justify-end">
-          <button
-            type="button"
-            data-testid="submit-to-director-btn"
-            [disabled]="submittingAction() !== null"
-            (click)="submitAction('SUBMIT_TO_DIRECTOR')"
-            class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-800 disabled:opacity-60 cursor-pointer"
-          >
-            {{ submittingAction() === 'SUBMIT_TO_DIRECTOR' ? 'Submitting...' : 'Submit to Director' }}
-          </button>
-        </div>
+          <div>
+            <label for="workflow-comment-submitted" class="block text-xs font-semibold text-slate-700">
+              Adjuster Handoff Note (Optional)
+            </label>
+            <textarea
+              id="workflow-comment-submitted"
+              rows="2"
+              data-testid="workflow-comment-input"
+              [ngModel]="actionComment()"
+              (ngModelChange)="onCommentChange($event)"
+              placeholder="Optional notes for Director review..."
+              class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+            ></textarea>
+          </div>
+
+          <div class="flex justify-end">
+            <button
+              type="button"
+              data-testid="submit-to-director-btn"
+              [disabled]="submittingAction() !== null || requiresSupportingDocument()"
+              (click)="submitAction('SUBMIT_TO_DIRECTOR')"
+              class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-800 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {{ submittingAction() === 'SUBMIT_TO_DIRECTOR' ? 'Submitting...' : 'Submit to Director' }}
+            </button>
+          </div>
+        }
       </div>
     }
 
@@ -114,41 +138,43 @@
           </p>
         </div>
 
-        <div>
-          <label for="workflow-comment-director" class="block text-xs font-semibold text-slate-700">
-            Director Comment (Required for Rejection)
-          </label>
-          <textarea
-            id="workflow-comment-director"
-            rows="3"
-            data-testid="workflow-comment-input"
-            [ngModel]="actionComment()"
-            (ngModelChange)="onCommentChange($event)"
-            placeholder="Enter approval remarks or required rejection reason..."
-            class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-          ></textarea>
-        </div>
+        @if (!readOnly()) {
+          <div>
+            <label for="workflow-comment-director" class="block text-xs font-semibold text-slate-700">
+              Director Comment (Required for Rejection)
+            </label>
+            <textarea
+              id="workflow-comment-director"
+              rows="3"
+              data-testid="workflow-comment-input"
+              [ngModel]="actionComment()"
+              (ngModelChange)="onCommentChange($event)"
+              placeholder="Enter approval remarks or required rejection reason..."
+              class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+            ></textarea>
+          </div>
 
-        <div class="flex flex-wrap items-center justify-end gap-2.5">
-          <button
-            type="button"
-            data-testid="director-reject-btn"
-            [disabled]="submittingAction() !== null"
-            (click)="submitAction('DIRECTOR_REJECT')"
-            class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-60 cursor-pointer"
-          >
-            {{ submittingAction() === 'DIRECTOR_REJECT' ? 'Rejecting...' : 'Reject Claim' }}
-          </button>
-          <button
-            type="button"
-            data-testid="director-approve-btn"
-            [disabled]="submittingAction() !== null"
-            (click)="submitAction('DIRECTOR_APPROVE')"
-            class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
-          >
-            {{ submittingAction() === 'DIRECTOR_APPROVE' ? 'Approving...' : 'Approve & Send to Finance' }}
-          </button>
-        </div>
+          <div class="flex flex-wrap items-center justify-end gap-2.5">
+            <button
+              type="button"
+              data-testid="director-reject-btn"
+              [disabled]="submittingAction() !== null"
+              (click)="submitAction('DIRECTOR_REJECT')"
+              class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-60 cursor-pointer"
+            >
+              {{ submittingAction() === 'DIRECTOR_REJECT' ? 'Rejecting...' : 'Reject Claim' }}
+            </button>
+            <button
+              type="button"
+              data-testid="director-approve-btn"
+              [disabled]="submittingAction() !== null"
+              (click)="submitAction('DIRECTOR_APPROVE')"
+              class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+            >
+              {{ submittingAction() === 'DIRECTOR_APPROVE' ? 'Approving...' : 'Approve & Send to Finance' }}
+            </button>
+          </div>
+        }
       </div>
     }
 
@@ -167,41 +193,43 @@
           </p>
         </div>
 
-        <div>
-          <label for="workflow-comment-finance" class="block text-xs font-semibold text-slate-700">
-            Finance Comment (Required for Rejection)
-          </label>
-          <textarea
-            id="workflow-comment-finance"
-            rows="3"
-            data-testid="workflow-comment-input"
-            [ngModel]="actionComment()"
-            (ngModelChange)="onCommentChange($event)"
-            placeholder="Enter settlement authorization notes or rejection reason..."
-            class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-          ></textarea>
-        </div>
+        @if (!readOnly()) {
+          <div>
+            <label for="workflow-comment-finance" class="block text-xs font-semibold text-slate-700">
+              Finance Comment (Required for Rejection)
+            </label>
+            <textarea
+              id="workflow-comment-finance"
+              rows="3"
+              data-testid="workflow-comment-input"
+              [ngModel]="actionComment()"
+              (ngModelChange)="onCommentChange($event)"
+              placeholder="Enter settlement authorization notes or rejection reason..."
+              class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+            ></textarea>
+          </div>
 
-        <div class="flex flex-wrap items-center justify-end gap-2.5">
-          <button
-            type="button"
-            data-testid="finance-reject-btn"
-            [disabled]="submittingAction() !== null"
-            (click)="submitAction('FINANCE_REJECT')"
-            class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-60 cursor-pointer"
-          >
-            {{ submittingAction() === 'FINANCE_REJECT' ? 'Rejecting...' : 'Reject Claim' }}
-          </button>
-          <button
-            type="button"
-            data-testid="finance-approve-btn"
-            [disabled]="submittingAction() !== null"
-            (click)="submitAction('FINANCE_APPROVE')"
-            class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
-          >
-            {{ submittingAction() === 'FINANCE_APPROVE' ? 'Approving...' : 'Approve & Dispatch Repair Partner' }}
-          </button>
-        </div>
+          <div class="flex flex-wrap items-center justify-end gap-2.5">
+            <button
+              type="button"
+              data-testid="finance-reject-btn"
+              [disabled]="submittingAction() !== null"
+              (click)="submitAction('FINANCE_REJECT')"
+              class="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-60 cursor-pointer"
+            >
+              {{ submittingAction() === 'FINANCE_REJECT' ? 'Rejecting...' : 'Reject Claim' }}
+            </button>
+            <button
+              type="button"
+              data-testid="finance-approve-btn"
+              [disabled]="submittingAction() !== null"
+              (click)="submitAction('FINANCE_APPROVE')"
+              class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+            >
+              {{ submittingAction() === 'FINANCE_APPROVE' ? 'Approving...' : 'Approve & Dispatch Repair Partner' }}
+            </button>
+          </div>
+        }
       </div>
     }
 
@@ -241,32 +269,34 @@
           </p>
         </div>
 
-        <div>
-          <label for="workflow-comment-complete" class="block text-xs font-semibold text-slate-700">
-            Completion Note (Optional)
-          </label>
-          <textarea
-            id="workflow-comment-complete"
-            rows="2"
-            data-testid="workflow-comment-input"
-            [ngModel]="actionComment()"
-            (ngModelChange)="onCommentChange($event)"
-            placeholder="Optional final repair / settlement confirmation note..."
-            class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
-          ></textarea>
-        </div>
+        @if (!readOnly()) {
+          <div>
+            <label for="workflow-comment-complete" class="block text-xs font-semibold text-slate-700">
+              Completion Note (Optional)
+            </label>
+            <textarea
+              id="workflow-comment-complete"
+              rows="2"
+              data-testid="workflow-comment-input"
+              [ngModel]="actionComment()"
+              (ngModelChange)="onCommentChange($event)"
+              placeholder="Optional final repair / settlement confirmation note..."
+              class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+            ></textarea>
+          </div>
 
-        <div class="flex justify-end">
-          <button
-            type="button"
-            data-testid="mark-complete-btn"
-            [disabled]="submittingAction() !== null"
-            (click)="submitAction('MARK_COMPLETE')"
-            class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
-          >
-            {{ submittingAction() === 'MARK_COMPLETE' ? 'Completing...' : 'Mark Claim Complete' }}
-          </button>
-        </div>
+          <div class="flex justify-end">
+            <button
+              type="button"
+              data-testid="mark-complete-btn"
+              [disabled]="submittingAction() !== null"
+              (click)="submitAction('MARK_COMPLETE')"
+              class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+            >
+              {{ submittingAction() === 'MARK_COMPLETE' ? 'Completing...' : 'Mark Claim Complete' }}
+            </button>
+          </div>
+        }
       </div>
     }
 

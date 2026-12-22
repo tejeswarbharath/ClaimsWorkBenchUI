@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -15,31 +16,12 @@ import { extractApiError } from '../../core/models/api.models';
 import { ClaimDocumentDto } from '../../core/models/document.models';
 import { ClaimDocumentsApiService } from '../../core/services/claim-documents-api.service';
 import { NotificationService } from '../../core/services/notification.service';
+import {
+  ACCEPTED_DOCUMENT_EXTENSIONS,
+  formatDocumentSize,
+  validateClaimDocumentFile,
+} from './claim-document.validation';
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'text/plain',
-  'text/csv',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-]);
-const ALLOWED_EXTENSIONS = new Set([
-  'pdf',
-  'png',
-  'jpg',
-  'jpeg',
-  'webp',
-  'txt',
-  'csv',
-  'doc',
-  'docx',
-  'xlsx',
-]);
 const PREVIEWABLE_TYPES = new Set([
   'application/pdf',
   'image/png',
@@ -69,6 +51,8 @@ export class ClaimDocumentsComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly claimId = input.required<string>();
+  readonly readOnly = input<boolean>(false);
+  readonly documentsCountChange = output<number>();
 
   readonly documents = signal<ClaimDocumentDto[]>([]);
   readonly loading = signal(false);
@@ -78,7 +62,7 @@ export class ClaimDocumentsComponent {
   readonly busyDocumentId = signal<string | null>(null);
   readonly preview = signal<DocumentPreviewState | null>(null);
 
-  readonly acceptedFileExtensions = '.pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.doc,.docx,.xlsx';
+  readonly acceptedFileExtensions = ACCEPTED_DOCUMENT_EXTENSIONS;
 
   constructor() {
     effect(() => {
@@ -115,7 +99,9 @@ export class ClaimDocumentsComponent {
 
   onDragOver(event: DragEvent): void {
     event.preventDefault();
-    this.dragActive.set(true);
+    if (!this.readOnly()) {
+      this.dragActive.set(true);
+    }
   }
 
   onDragLeave(event: DragEvent): void {
@@ -126,6 +112,9 @@ export class ClaimDocumentsComponent {
   onDrop(event: DragEvent): void {
     event.preventDefault();
     this.dragActive.set(false);
+    if (this.readOnly()) {
+      return;
+    }
     const file = event.dataTransfer?.files?.[0] ?? null;
     if (file) {
       this.uploadFile(file);
@@ -133,22 +122,13 @@ export class ClaimDocumentsComponent {
   }
 
   uploadFile(file: File): void {
-    if (this.uploading()) {
+    if (this.readOnly() || this.uploading()) {
       return;
     }
 
-    if (file.size <= 0) {
-      this.errorMessage.set('Selected file is empty.');
-      return;
-    }
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      this.errorMessage.set('File exceeds the 10 MB maximum upload limit.');
-      return;
-    }
-    if (!this.isAllowedFileType(file)) {
-      this.errorMessage.set(
-        'Unsupported file type. Allowed formats: PDF, PNG, JPG, WEBP, TXT, CSV, DOC/DOCX, XLSX.',
-      );
+    const validationError = validateClaimDocumentFile(file);
+    if (validationError) {
+      this.errorMessage.set(validationError);
       return;
     }
 
@@ -160,7 +140,11 @@ export class ClaimDocumentsComponent {
       .pipe(finalize(() => this.uploading.set(false)))
       .subscribe({
         next: (uploaded) => {
-          this.documents.update((existing) => [uploaded, ...existing]);
+          this.documents.update((existing) => {
+            const updated = [uploaded, ...existing];
+            this.documentsCountChange.emit(updated.length);
+            return updated;
+          });
           this.notificationService.showSuccess(
             `Uploaded "${uploaded.fileName}".`,
             'Document Uploaded',
@@ -288,29 +272,7 @@ export class ClaimDocumentsComponent {
   }
 
   formatBytes(sizeBytes: number): string {
-    if (!Number.isFinite(sizeBytes) || sizeBytes < 0) {
-      return '0 B';
-    }
-    if (sizeBytes < 1024) {
-      return `${sizeBytes} B`;
-    }
-    if (sizeBytes < 1024 * 1024) {
-      return `${(sizeBytes / 1024).toFixed(1)} KB`;
-    }
-    return `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`;
-  }
-
-  private isAllowedFileType(file: File): boolean {
-    const type = file.type.trim().toLowerCase();
-    if (type && ALLOWED_MIME_TYPES.has(type)) {
-      return true;
-    }
-    const dotIndex = file.name.lastIndexOf('.');
-    if (dotIndex < 0 || dotIndex === file.name.length - 1) {
-      return false;
-    }
-    const ext = file.name.substring(dotIndex + 1).toLowerCase();
-    return ALLOWED_EXTENSIONS.has(ext);
+    return formatDocumentSize(sizeBytes);
   }
 
   private loadDocuments(claimId: string): void {
@@ -321,7 +283,10 @@ export class ClaimDocumentsComponent {
       .listDocuments(claimId)
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
-        next: (docs) => this.documents.set(docs),
+        next: (docs) => {
+          this.documents.set(docs);
+          this.documentsCountChange.emit(docs.length);
+        },
         error: (err: unknown) => {
           const apiError = extractApiError(err);
           this.errorMessage.set(apiError?.message ?? 'Unable to load claim documents.');

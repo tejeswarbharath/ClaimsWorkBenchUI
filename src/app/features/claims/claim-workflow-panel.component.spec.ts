@@ -138,6 +138,32 @@ describe('ClaimWorkflowPanelComponent', () => {
     expect(component.actionComment()).toBe('');
   });
 
+  it('blocks Submit to Director when documentCount is 0 and hides action buttons when readOnly', () => {
+    setup();
+    fixture.componentRef.setInput('documentCount', 0);
+    fixture.detectChanges();
+
+    const submitBtn = fixture.nativeElement.querySelector(
+      '[data-testid="submit-to-director-btn"]',
+    ) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="workflow-document-required-notice"]'),
+    ).not.toBeNull();
+
+    component.submitAction('SUBMIT_TO_DIRECTOR');
+    fixture.detectChanges();
+    expect(component.actionError()).toContain('supporting document');
+    httpMock.expectNone('/api/claims/claim-101/workflow/actions');
+
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="submit-to-director-btn"]')).toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="workflow-readonly-banner"]'),
+    ).not.toBeNull();
+  });
+
   it('requires comment for Director/Finance rejection and renders Denied reason banner', () => {
     setup(
       {

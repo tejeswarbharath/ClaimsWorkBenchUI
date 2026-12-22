@@ -142,4 +142,26 @@ describe('ClaimDocumentsComponent', () => {
 
     expect(anchorClickSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('hides upload dropzone in readOnly mode while emitting loaded count and allowing downloads', () => {
+    setup([sampleDoc]);
+    const counts: number[] = [];
+    component.documentsCountChange.subscribe((count) => counts.push(count));
+
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="document-dropzone"]')).toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="documents-readonly-notice"]'),
+    ).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="document-download-btn-doc-1"]'),
+    ).not.toBeNull();
+
+    component.refresh();
+    httpMock.expectOne('/api/claims/claim-101/documents').flush([sampleDoc]);
+    fixture.detectChanges();
+    expect(counts).toEqual([1]);
+  });
 });

@@ -139,7 +139,7 @@ describe('ClaimFormPage', () => {
     });
   }
 
-  it('validates all required fields, syncs currency across all 6 markets, and creates a claim', () => {
+  it('validates all required fields, requires at least one supporting document, syncs currency across all 6 markets, and creates a claim', () => {
     setup('CONTRIBUTOR', null);
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
@@ -147,6 +147,7 @@ describe('ClaimFormPage', () => {
     fixture.detectChanges();
 
     expect(component.form.invalid).toBe(true);
+    expect(component.pendingDocumentsError()).toContain('supporting document');
     expect(
       fixture.nativeElement.querySelector('[data-testid="claim-submit-error"]')?.textContent,
     ).toContain('validation errors');
@@ -171,6 +172,18 @@ describe('ClaimFormPage', () => {
     fillValid25Fields('UK');
     fixture.detectChanges();
 
+    // Still blocks submit when 25 fields are valid but no supporting document is attached
+    component.onSubmit();
+    fixture.detectChanges();
+    expect(component.pendingDocumentsError()).toContain('supporting document');
+    httpMock.expectNone('/api/claims');
+
+    const docFile = new File(['%PDF-1.4'], 'police-report.pdf', { type: 'application/pdf' });
+    component.addPendingDocuments([docFile]);
+    fixture.detectChanges();
+    expect(component.pendingDocuments()).toHaveLength(1);
+    expect(component.pendingDocumentsError()).toBeNull();
+
     component.onSubmit();
     const postReq = httpMock.expectOne('/api/claims');
     expect(postReq.request.method).toBe('POST');
@@ -183,6 +196,21 @@ describe('ClaimFormPage', () => {
       totalInsuredSum: 45000,
     });
     postReq.flush(sampleClaim, { headers: { ETag: '"0"' } });
+
+    const uploadReq = httpMock.expectOne('/api/claims/claim-101/documents');
+    expect(uploadReq.request.method).toBe('POST');
+    uploadReq.flush({
+      id: 'doc-1',
+      claimId: 'claim-101',
+      fileName: 'police-report.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 8,
+      storageUri: 'gs://bucket/claims/claim-101/doc-1-police-report.pdf',
+      consoleUrl: 'https://console.cloud.google.com/storage/browser/_details/bucket/doc-1',
+      uploadedByUserId: 'user-1',
+      uploadedByName: 'Maya Lin',
+      uploadedAt: '2026-12-22T10:00:00Z',
+    });
     fixture.detectChanges();
 
     expect(navigateSpy).toHaveBeenCalledWith(['/claims', 'claim-101']);
@@ -191,6 +219,9 @@ describe('ClaimFormPage', () => {
   it('maps backend 400 fieldErrors onto form controls', () => {
     setup('CONTRIBUTOR', null);
     fillValid25Fields('UK');
+    component.addPendingDocuments([
+      new File(['evidence'], 'evidence.pdf', { type: 'application/pdf' }),
+    ]);
 
     component.onSubmit();
     const postReq = httpMock.expectOne('/api/claims');
@@ -283,7 +314,20 @@ describe('ClaimFormPage', () => {
     httpMock.expectOne('/api/claims/claim-101').flush(sampleClaim, { headers: { ETag: '"0"' } });
     fixture.detectChanges();
     httpMock.expectOne('/api/claims/claim-101/events').flush([]);
-    httpMock.expectOne('/api/claims/claim-101/documents').flush([]);
+    httpMock.expectOne('/api/claims/claim-101/documents').flush([
+      {
+        id: 'doc-1',
+        claimId: 'claim-101',
+        fileName: 'police-report.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: 512,
+        storageUri: 'gs://bucket/claims/claim-101/police-report.pdf',
+        consoleUrl: 'https://console.cloud.google.com/storage/browser/_details/bucket/police-report.pdf',
+        uploadedByUserId: 'user-1',
+        uploadedByName: 'Maya Lin',
+        uploadedAt: '2026-12-22T10:00:00Z',
+      },
+    ]);
     fixture.detectChanges();
 
     const submitWorkflowBtn = fixture.nativeElement.querySelector(
@@ -426,5 +470,60 @@ describe('ClaimFormPage', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="audit-event-evt-denied"]')?.textContent,
     ).toContain('Unverified receipt');
+  });
+
+  it('keeps Admin claims read-only for Contributor while letting Admin edit and act on Contributor claims', () => {
+    setup('CONTRIBUTOR', 'claim-admin-1');
+    httpMock.expectOne('/api/claims/claim-admin-1').flush(
+      {
+        ...sampleClaim,
+        id: 'claim-admin-1',
+        ownerUserId: 'admin-999',
+        status: 'SUBMITTED',
+        statusDisplayName: 'Submitted',
+        editableByCurrentUser: false,
+      } satisfies ClaimDetailResponse,
+      { headers: { ETag: '"0"' } },
+    );
+    fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-admin-1/events').flush([]);
+    httpMock.expectOne('/api/claims/claim-admin-1/documents').flush([]);
+    fixture.detectChanges();
+
+    expect(component.isReadOnly()).toBe(true);
+    expect(component.canManageDocuments()).toBe(false);
+    expect(component.canExecuteWorkflow()).toBe(false);
+    expect(fixture.nativeElement.querySelector('[data-testid="readonly-banner"]')?.textContent).toContain(
+      'view-only access',
+    );
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="workflow-readonly-banner"]'),
+    ).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="documents-readonly-notice"]'),
+    ).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    setup('ADMIN', 'claim-contrib-1');
+    httpMock.expectOne('/api/claims/claim-contrib-1').flush(
+      {
+        ...sampleClaim,
+        id: 'claim-contrib-1',
+        ownerUserId: 'contrib-222',
+        status: 'PENDING_DIRECTOR_APPROVAL',
+        statusDisplayName: 'Pending Director Approval',
+        editableByCurrentUser: true,
+      } satisfies ClaimDetailResponse,
+      { headers: { ETag: '"1"' } },
+    );
+    fixture.detectChanges();
+    httpMock.expectOne('/api/claims/claim-contrib-1/events').flush([]);
+    httpMock.expectOne('/api/claims/claim-contrib-1/documents').flush([]);
+    fixture.detectChanges();
+
+    expect(component.isReadOnly()).toBe(false);
+    expect(component.canManageDocuments()).toBe(true);
+    expect(component.canExecuteWorkflow()).toBe(true);
+    expect(fixture.nativeElement.querySelector('[data-testid="director-approve-btn"]')).not.toBeNull();
   });
 });
