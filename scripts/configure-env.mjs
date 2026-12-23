@@ -8,7 +8,17 @@ if (!rawUrl) {
   process.exit(0);
 }
 
-const normalizedUrl = rawUrl.replace(/\/+$/, '') || '/api';
+let normalizedUrl = rawUrl.replace(/\/+$/, '') || '/api';
+if (/^https?:\/\//i.test(normalizedUrl)) {
+  try {
+    const parsed = new URL(normalizedUrl);
+    if (!parsed.pathname || parsed.pathname === '/') {
+      normalizedUrl = `${normalizedUrl}/api`;
+    }
+  } catch {
+    // Keep normalized string as provided if URL parsing fails.
+  }
+}
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const targetPath = path.resolve(scriptDir, '../src/environments/environment.prod.ts');
 
