@@ -365,6 +365,7 @@ export class ClaimFormPage implements OnInit {
     }
 
     const filesToUpload = [...this.pendingDocuments()];
+    let firstUploadError: string | null = null;
     this.claimsApi
       .createClaim(payload)
       .pipe(
@@ -373,7 +374,14 @@ export class ClaimFormPage implements OnInit {
             concatMap((file) =>
               this.claimDocumentsApi.uploadDocument(createdResult.claim.id, file).pipe(
                 map(() => true),
-                catchError(() => of(false)),
+                catchError((err: unknown) => {
+                  if (!firstUploadError) {
+                    const apiErr = extractApiError(err);
+                    const httpStatus = err instanceof HttpErrorResponse && err.status > 0 ? `HTTP ${err.status}` : null;
+                    firstUploadError = apiErr?.message ?? httpStatus ?? 'storage upload error';
+                  }
+                  return of(false);
+                }),
               ),
             ),
             toArray(),
@@ -391,8 +399,9 @@ export class ClaimFormPage implements OnInit {
           this.pendingDocumentsError.set(null);
 
           if (failedCount > 0) {
+            const detailSuffix = firstUploadError ? ` (${firstUploadError})` : '';
             this.notificationService.showWarning(
-              `Claim created, but ${failedCount} supporting document(s) failed to upload. Please re-upload below before submitting to the Director.`,
+              `Claim created, but ${failedCount} supporting document(s) failed to upload${detailSuffix}. Please re-upload below before submitting to the Director.`,
               'Document Upload Incomplete',
             );
           } else {
